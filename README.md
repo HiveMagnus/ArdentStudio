@@ -1,9 +1,21 @@
 # Ardent Project Studio (ArdentStudio)
 
-ArdentStudio is the backend of **Ardent Project Studio**, the Hive:Magnus workspace where an
-operator gives several [Ardent](https://github.com/HiveMagnus/Ardent) agents a shared project, puts
-them in a team, watches them work together and reviews what they deliver. The UI is the Studio
-module of HiveXUI (`/studio`); this service owns the records behind it.
+Ardent Project Studio lets teams assign work to Ardent agents and review their deliverables.
+
+```console
+$ docker run --rm ghcr.io/hivemagnus/ardent-studio:0.14.0 env
+ARDENT_STUDIO_DATA  required  Data directory holding studio.sqlite and blobs/. The container uses /data.
+```
+
+**Try it on its own.** Run the command above to inspect configuration requirements. A working project needs the [supporting services](#requirements).
+
+**In Hive 4.** Studio runs on Ops. Magnus connects projects to agents on linked Agent servers.
+
+[Hive:Magnus](https://hivemagnus.com/) · [Ardent Project Studio (ArdentStudio) guide](https://hivemagnus.com/guides/ardent-studio.md)
+
+## Working on a project
+
+The Studio module in HiveXUI provides the interface at `/studio`. This service stores the project records.
 
 A project has three areas:
 
@@ -15,16 +27,7 @@ A project has three areas:
 3. **Agent Studio**: agent tuning, previews, development records and **Deliverable Review**
    (verified deliverable revisions, anchored comments, revision requests, decisions and exports).
 
-The current release, 0.14.0, covers acting for a person in Magnus with their own exchanged Oathweave token, agent routes that follow project membership, reviewed task variations, matched workflow evaluations, canary promotion, projects, reference files with HiveMem knowledge sync,
-templates and portable agent definitions, team assignment, agents through Magnus (Agent Studio
-drafts, streaming previews, apply, development records and New Agent), the conversation room with
-its conductor (workflows, execution references, task recovery and lineage, resumable artifact
-imports), Deliverable Review, optional per-project membership, purge of archived projects, the
-Emberpath client key relay for Emberpath-alias agents (Magnus 3.5.0), Lucent studies and the
-Cognitive Lab operator routes through Magnus's Lucent relay, the live project event stream
-and the suite audit export (`GET /api/ardentstudio/v1/audit/export`). Since 0.9.0 the Oathweave
-service token, Magnus event streams and the audit export use the shared `@hivemagnus/hive-common` kit.
-[CHANGELOG.md](CHANGELOG.md) lists what each release changed.
+See the [changelog](CHANGELOG.md) for the changes in each release and the [architecture](#architecture) for the service boundaries.
 
 ## Requirements
 
