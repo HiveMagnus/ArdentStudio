@@ -174,6 +174,11 @@ npm run verify    # privacy and secret scans, typecheck, lint, tests, build, con
 
 See [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Community
+
+Ask usage questions and share examples in [Hive Discussions](https://github.com/HiveMagnus/Hive/discussions).
+For a reproducible bug, [open an issue in ArdentStudio](https://github.com/HiveMagnus/ArdentStudio/issues/new/choose).
+
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
