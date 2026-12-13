@@ -10919,11 +10919,34 @@
           "study": {
             "type": "string",
             "enum": [
+              "cognitive-pilot/1",
+              "lucent-cognitive/1",
+              "cognitive-resume/1",
+              "cognitive-pause/1",
+              "cognitive-cancel/1",
+              "cognitive-simulation/1",
+              "lucent-selective/1",
+              "lucent-filtering/1",
+              "lucent-routing/1",
+              "lucent-natural/1",
+              "lucent-contrast/1",
+              "lucent-boundary/1",
+              "cognitive-replay/1",
+              "workspace/1",
               "evidence-selection/1",
               "evidence-selection/2",
               "evidence-selection/calibrate",
               "future-effective/1"
             ]
+          },
+          "campaign": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "caseId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{16}$"
           },
           "request_id": {
             "type": "string",
@@ -14509,6 +14532,48 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
+          },
+          "campaign": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "run": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "completed": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "maximum": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "id",
+                  "run",
+                  "status",
+                  "completed",
+                  "maximum"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "runs": {
             "type": "array",

@@ -399,12 +399,20 @@ export function agentStudioRoutes(register: ReturnType<typeof createRouter>, dep
   });
 
   // Lucent's suite is evidence-selection/2 from Lucent 0.2.0; both ids run the same task command.
-  const studyPrompts = {'evidence-selection/1':'/lucent study evidence-selection','evidence-selection/2':'/lucent study evidence-selection',
+  const studyPrompts = {
+    'cognitive-pilot/1':'/lucent cognitive pilot', 'lucent-cognitive/1':'/lucent cognitive full',
+    'lucent-boundary/1':'/lucent cognitive boundary','lucent-contrast/1':'/lucent cognitive contrast',
+    'lucent-natural/1':'/lucent cognitive natural',
+    'lucent-routing/1':'/lucent cognitive routing',
+    'lucent-filtering/1':'/lucent cognitive filtering','lucent-selective/1':'/lucent cognitive selective','cognitive-simulation/1':'/lucent cognitive simulation','cognitive-resume/1':'/lucent cognitive resume',
+    'cognitive-pause/1':'/lucent cognitive pause', 'cognitive-cancel/1':'/lucent cognitive cancel', 'cognitive-replay/1':'/lucent replay',
+    'workspace/1':'/lucent study workspace','evidence-selection/1':'/lucent study evidence-selection','evidence-selection/2':'/lucent study evidence-selection',
     'evidence-selection/calibrate':'/lucent calibrate evidence-selection','future-effective/1':FUTURE_EFFECTIVE_PACKET};
   async function studyTask(ref: string, run: string | undefined, person?: PersonToken) {
     if (!run || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(run)) throw notFound('Cognitive study');
     const task = await magnus.task(ref, run, { person }).catch(magnusError);
-    if (!Object.values(studyPrompts).includes(task.prompt) || task.context !== 'direct') throw notFound('Cognitive study');
+    const parameterized = /^\/lucent (?:cognitive (?:pause|cancel|resume) [a-f0-9-]{36}|replay [a-f0-9-]{36} [a-f0-9]{16})$/u.test(task.prompt);
+    if ((!Object.values(studyPrompts).includes(task.prompt) && !parameterized) || task.context !== 'direct') throw notFound('Cognitive study');
     return task;
   }
   async function cognitionVersion(ref: string, person?: PersonToken) {
@@ -420,7 +428,20 @@ export function agentStudioRoutes(register: ReturnType<typeof createRouter>, dep
     const actor = actorOf(principal);
     const definition = body as z.infer<typeof cognitionStudySchema>;
     if (!await cognitionVersion(ref, personOf(principal))) throw new ApiError(409, 'UNSUPPORTED_CAPABILITY', 'This profile does not advertise Lucent');
-    const result = await magnus.submitTask(ref, { prompt: studyPrompts[definition.study], idempotency_key: definition.request_id }, { person: personOf(principal) }).catch(magnusError);
+    let prompt = studyPrompts[definition.study];
+    if (definition.study === 'workspace/1' || definition.study === 'lucent-selective/1' || definition.study === 'lucent-filtering/1' || definition.study === 'lucent-routing/1' || definition.study.startsWith('lucent-') || definition.study.includes('cognitive')) {
+      const status = await lucentRead(lucentStatusSchema,ref,'status',personOf(principal));
+      if(!status.studies.includes(definition.study)) throw new ApiError(409,'UNSUPPORTED_CAPABILITY','Cognitive study unavailable');
+      if (['cognitive-pause/1','cognitive-cancel/1','cognitive-resume/1','cognitive-replay/1'].includes(definition.study)) {
+        if (!definition.campaign) throw new ApiError(400,'VALIDATION_ERROR','Choose a campaign');
+        prompt += ' ' + definition.campaign.toLowerCase();
+        if (definition.study === 'cognitive-replay/1') {
+          if (!definition.caseId) throw new ApiError(400,'VALIDATION_ERROR','Choose a case');
+          prompt += ' ' + definition.caseId;
+        } else if (status.campaign?.id !== definition.campaign) throw new ApiError(409,'LUCENT_CONFLICT','Campaign changed');
+      }
+    }
+    const result = await magnus.submitTask(ref, { prompt, idempotency_key: definition.request_id }, { person: personOf(principal) }).catch(magnusError);
     store.record(actor, 'agent.cognition.run', { type: 'agent', id: ref }, { study: definition.study, run: result.task_id }, idempotencyKey);
     return { body: result };
   });
