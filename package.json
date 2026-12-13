@@ -71,7 +71,7 @@
   "dependencies": {
     "@hivemagnus/hive-common": "^0.13.0",
     "@hivemagnus/hivemem-sdk": "1.4.0",
-    "@hivemagnus/magnus-contracts": "4.5.0",
+    "@hivemagnus/magnus-contracts": "4.5.5",
     "@hono/node-server": "^2.1.11",
     "@photostructure/sqlite": "3.3.1",
     "fflate": "^0.8.3",
