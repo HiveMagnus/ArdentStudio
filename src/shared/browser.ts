@@ -1589,8 +1589,8 @@ export const cognitionStatusSchema = z.object({ supported: z.boolean(), version:
  * evidence-selection suite (Lucent names it evidence-selection/2 from Lucent 0.2.0); evidence-selection/calibrate
  * runs its calibration; future-effective/1 is the fixed challenge packet.
  */
-export const COGNITION_STUDIES = ['evidence-selection/1', 'evidence-selection/2', 'evidence-selection/calibrate', 'future-effective/1'] as const;
-export const cognitionStudySchema = z.object({ study: z.enum(COGNITION_STUDIES), request_id: z.string().uuid() }).strict();
+export const COGNITION_STUDIES = ['cognitive-pilot/1', 'lucent-cognitive/1', 'cognitive-resume/1', 'cognitive-pause/1', 'cognitive-cancel/1', 'cognitive-simulation/1', 'lucent-selective/1', 'lucent-filtering/1', 'lucent-routing/1', 'lucent-natural/1', 'lucent-contrast/1', 'lucent-boundary/1', 'cognitive-replay/1', 'workspace/1', 'evidence-selection/1', 'evidence-selection/2', 'evidence-selection/calibrate', 'future-effective/1'] as const;
+export const cognitionStudySchema = z.object({ study: z.enum(COGNITION_STUDIES), campaign: z.string().uuid().optional(), caseId: z.string().regex(/^[a-f0-9]{16}$/u).optional(), request_id: z.string().uuid() }).strict();
 
 // ── Lucent operator data, relayed by Magnus (node agent studio 7) ──
 // Lucent's own answers. Objects are loose so a newer Lucent may add fields.
@@ -1610,6 +1610,7 @@ export const lucentBeliefSchema = z.object({
 }).loose();
 export const lucentStatusSchema = z.object({
   mode: lucentModeSchema, active: z.string().nullable(), generation: z.number().int(),
+  campaign: z.object({ id:z.string().uuid(), run:z.string().uuid(), status:z.string(), completed:z.number().int().nonnegative(), maximum:z.number().int().positive() }).nullable().optional(),
   runs: z.array(z.object({ id: z.string(), status: z.string() }).loose()), studies: z.array(z.string()),
   capabilities: z.record(z.string(), z.unknown()).optional(), scopes: z.array(z.string()).optional(),
   pendingReviews: z.number().int().nonnegative().optional(),

@@ -104,7 +104,14 @@ describe('Cognitive Lab operator routes', () => {
   it('starts a calibration and a version 2 study as ordinary tasks', async () => {
     ctx = await createTestContext();
     lucent();
+    for (const study of ['lucent-contrast/1','lucent-boundary/1']) expect((await ctx.call('POST', `${LAB}/runs`, { body: { study, request_id: randomUUID() } })).status).toBe(409);
+    expect((await ctx.call('POST', `${LAB}/runs`, { body: { study: 'lucent-natural/1', request_id: randomUUID() } })).status).toBe(409);
+    expect((await ctx.call('POST', `${LAB}/runs`, { body: { study: 'lucent-routing/1', request_id: randomUUID() } })).status).toBe(409);
+    expect((await ctx.call('POST', `${LAB}/runs`, { body: { study: 'lucent-filtering/1', request_id: randomUUID() } })).status).toBe(409);
+    expect((await ctx.call('POST', `${LAB}/runs`, { body: { study: 'lucent-selective/1', request_id: randomUUID() } })).status).toBe(409);
+    expect((await ctx.call('POST', `${LAB}/runs`, { body: { study: 'cognitive-pilot/1', request_id: randomUUID() } })).status).toBe(409);
     for (const study of ['evidence-selection/calibrate', 'evidence-selection/2']) {
+      expect((await ctx.call('POST', `${LAB}/runs`, { body: { study: 'workspace/1', request_id: randomUUID() } })).status).toBe(409);
       const run = await json(await ctx.call('POST', `${LAB}/runs`, { body: { study, request_id: randomUUID() } }));
       expect((await ctx.call('GET', `${LAB}/runs/${run.task_id}`)).status).toBe(200);
     }
