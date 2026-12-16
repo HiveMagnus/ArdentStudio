@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-16
+
+- Update the Magnus contracts used by Studio from 4.5.0 to 4.5.5.
+
 ## [0.15.0] - 2026-12-13
 
 - Add Lucent benchmarks, bounded campaign controls and capability checks for supported profiles.
