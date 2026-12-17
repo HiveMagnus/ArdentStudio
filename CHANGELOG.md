@@ -13,6 +13,9 @@ All notable changes to this project are documented here. The format follows
   and tasks that failed or wait for a person's recovery decision, in the background after the change
   commits, never for projects limited to listed members. The new optional `ARDENT_STUDIO_HIVEXUI_URL`
   adds a link back to the project. See the README.
+- An open project event stream whose periodic sign-in and access re-check failed after the
+  database closed (on shutdown) raised an unhandled `database is not open` rejection and stayed
+  open. A re-check that cannot answer now ends the stream.
 
 ## [0.15.1] - 2026-12-16
 
