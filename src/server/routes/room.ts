@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import { addressees } from '../../conductor/addressing.js';
 import { publicTask } from '../../conductor/conductor.js';
 import type { Conversation, Message } from '../../db/repos/room.js';
+import { taskOutcome } from '../../db/repos/tasks.js';
 import type { TeamRevision } from '../../db/repos/team.js';
 import type { Store } from '../../db/store.js';
 import {
@@ -138,8 +139,7 @@ export function roomRoutes(register: ReturnType<typeof createRouter>, deps: AppD
     const project = requireActive(requireProject(store, conversation.project_id));
     const input = body as z.infer<typeof postMessageRequestSchema>;
     if (conversation.stopped_at) throw new ApiError(409, 'CONVERSATION_STOPPED', 'This conversation was stopped');
-    const files = new Set(store.files.list(project.id).map(file => file.id));
-    const foreign = input.attachments.filter(id => !files.has(id));
+    const foreign = input.attachments.filter(id => store.files.get(id)?.project_id !== project.id);
     if (foreign.length) throw new ApiError(422, 'UNKNOWN_FILE', 'Attachments must be files of this project', { files: foreign });
     for (const id of [input.reply_to, input.thread_root]) {
       if (id && store.room.message(id)?.project_id !== project.id) throw new ApiError(422, 'UNKNOWN_MESSAGE', 'reply_to and thread_root must be messages of this project');
@@ -183,7 +183,7 @@ export function roomRoutes(register: ReturnType<typeof createRouter>, deps: AppD
       store.emit(project.id, 'message.updated', { message: store.room.updateLinks(clarification.id, { answer_message_id: answer.id }) });
       const current = store.tasks.get(asked.id)!;
       if (current.state === 'input_required') {
-        const outcome = (current.outcome && typeof current.outcome === 'object' ? current.outcome : {}) as Record<string, unknown>;
+        const outcome = taskOutcome(current);
         store.emit(project.id, 'task.updated', conductor.taskEvent(store.tasks.setState(asked.id, 'completed', { ...outcome, answered_by: answer.id })));
       }
       const task = conductor.queueTask({

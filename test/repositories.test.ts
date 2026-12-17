@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { isId, newId, ulid } from '../src/ids.js';
+import { excerpt } from '../src/text.js';
 import { trimTrailingSlashes } from '../src/url.js';
 import { IDEMPOTENCY_RETENTION_MS, STALE_CLAIM_MS } from '../src/db/repos/idempotency.js';
+import { taskOutcome } from '../src/db/repos/tasks.js';
 import { createProject, createTestContext, ManualClock, type TestContext } from './helpers.js';
 
 let ctx: TestContext;
@@ -61,6 +63,24 @@ describe('room, task, review and agent repositories', () => {
     ctx.store.tasks.setState(task.id, 'completed', { summary: 'done' });
     expect(ctx.store.tasks.active(project.id)).toEqual([]);
     expect(ctx.store.tasks.get(task.id)!.outcome).toEqual({ summary: 'done' });
+    expect(taskOutcome(ctx.store.tasks.get(task.id)!)).toEqual({ summary: 'done' });
+    expect(taskOutcome({ outcome: null })).toEqual({});
+  });
+
+  it('list one binding\'s tasks in a project, oldest first, whatever their state', async () => {
+    ctx = await createTestContext();
+    const project = await createProject(ctx);
+    const other = await createProject(ctx);
+    const lead = ctx.store.team.ensureBinding('node1~lead', 'Story Lead');
+    const editor = ctx.store.team.ensureBinding('node1~editor', 'Editor');
+    const create = (projectId: string, bindingId: string, title: string) => ctx.store.tasks.create({ projectId, title, mode: 'turn', bindingId, createdBy: 'operator' });
+    const first = create(project.id, lead.id, 'First');
+    create(project.id, editor.id, 'Edit');
+    create(other.id, lead.id, 'Elsewhere');
+    const second = create(project.id, lead.id, 'Second');
+    ctx.store.tasks.setState(first.id, 'completed');
+    expect(ctx.store.tasks.forBinding(project.id, lead.id).map(task => [task.id, task.state])).toEqual([[first.id, 'completed'], [second.id, 'queued']]);
+    expect(ctx.store.tasks.forBinding(project.id, lead.id)).toEqual(ctx.store.tasks.list(project.id).filter(task => task.binding_id === lead.id));
   });
 
   it('keep deliverable revisions, comments, decisions and exports', async () => {
@@ -129,5 +149,14 @@ describe('base URLs', () => {
     expect(trimTrailingSlashes('https://magnus.example.com/api')).toBe('https://magnus.example.com/api');
     expect(trimTrailingSlashes('/'.repeat(100_000))).toBe('');
     expect(trimTrailingSlashes(`${'/'.repeat(100_000)}x`)).toBe(`${'/'.repeat(100_000)}x`);
+  });
+});
+
+describe('excerpts', () => {
+  it('put text on one line and cut it with an ellipsis', () => {
+    expect(excerpt('  Draft the\n\n  outline\tnow ')).toBe('Draft the outline now');
+    expect(excerpt('abcdef', 6)).toBe('abcdef');
+    expect(excerpt('abcdefg', 6)).toBe('abcde…');
+    expect(excerpt('x'.repeat(100))).toHaveLength(80);
   });
 });

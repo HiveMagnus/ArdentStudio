@@ -8,9 +8,9 @@
 import type { BlobStore } from '../blobs/store.js';
 import { chunkHash, type HiveMemClient } from '../clients/hivemem.js';
 import type { Store } from '../db/store.js';
-import type { StudioFile } from '../db/repos/files.js';
+import { knowledgeSourceId, type StudioFile } from '../db/repos/files.js';
 import type { KnowledgeRetirement } from '../db/repos/retirements.js';
-import { linkKnowledgeText, linkRevision, type ReferenceLink } from '../db/repos/links.js';
+import { linkKnowledgeText, linkRevision, linkSourceId, type ReferenceLink } from '../db/repos/links.js';
 import { hivememProjectId, type Project } from '../db/repos/projects.js';
 import type { Logger } from '../logger.js';
 import { chunkText, extractText, KnowledgeTooLargeError } from './extract.js';
@@ -166,7 +166,7 @@ export class KnowledgeSync {
       const { applied } = await hiveMem.syncKnowledgeSourceChecked({
         workspace_id: project.hivemem.workspace_id,
         project_id: hivememProjectId(project.id),
-        source_id: file.knowledge.source_id ?? `ardentstudio:file:${file.id}`,
+        source_id: file.knowledge.source_id ?? knowledgeSourceId(file.id),
         source_uri: `ardentstudio://projects/${project.id}/files/${file.id}`,
         revision: file.sha256,
         observed_at: this.store.clock.now().toISOString(),
@@ -201,7 +201,7 @@ export class KnowledgeSync {
       await hiveMem.syncKnowledgeSourceChecked({
         workspace_id: project.hivemem.workspace_id,
         project_id: hivememProjectId(project.id),
-        source_id: file.knowledge.source_id ?? `ardentstudio:file:${file.id}`,
+        source_id: file.knowledge.source_id ?? knowledgeSourceId(file.id),
         source_uri: `ardentstudio://projects/${project.id}/files/${file.id}`,
         revision: `retired:${file.knowledge.revision ?? file.sha256}`,
         observed_at: this.store.clock.now().toISOString(),
@@ -241,7 +241,7 @@ export class KnowledgeSync {
       await hiveMem.syncKnowledgeSourceChecked({
         workspace_id: project.hivemem.workspace_id,
         project_id: hivememProjectId(project.id),
-        source_id: link.knowledge.source_id ?? `ardentstudio:link:${link.id}`,
+        source_id: link.knowledge.source_id ?? linkSourceId(link.id),
         source_uri: link.url,
         revision,
         observed_at: this.store.clock.now().toISOString(),

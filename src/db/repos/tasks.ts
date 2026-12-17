@@ -73,6 +73,11 @@ interface TaskRow {
 
 const NO_PROGRESS: TaskProgress = { model_started: false, tool: null };
 
+/** A task's outcome fields, or none when it has no outcome object. */
+export function taskOutcome(task: Pick<StudioTask, 'outcome'>): Record<string, unknown> {
+  return (task.outcome && typeof task.outcome === 'object' ? task.outcome : {}) as Record<string, unknown>;
+}
+
 const toTask = (row: TaskRow): StudioTask => ({
   id: row.id, project_id: row.project_id, title: row.title, mode: row.mode, role_key: row.role_key, binding_id: row.binding_id,
   assignment_revision: row.assignment_revision, source: readJson(row.source_json, {}), mission: readJson<unknown>(row.mission_json, null),
@@ -179,6 +184,11 @@ export class TaskRepository {
   /** Every node task of a workflow run, oldest first. */
   inWorkflowRun(runId: string): StudioTask[] {
     return (this.db.prepare('SELECT * FROM tasks WHERE workflow_run_id = ? ORDER BY workflow_node_key, workflow_attempt').all(runId) as TaskRow[]).map(toTask);
+  }
+
+  /** Every task of one agent binding in a project, oldest first. */
+  forBinding(projectId: string, bindingId: string): StudioTask[] {
+    return (this.db.prepare('SELECT * FROM tasks WHERE project_id = ? AND binding_id = ? ORDER BY created_at, id').all(projectId, bindingId) as TaskRow[]).map(toTask);
   }
 
   /** Active tasks of one agent binding in a project. */

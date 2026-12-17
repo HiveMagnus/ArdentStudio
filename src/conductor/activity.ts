@@ -5,8 +5,9 @@
 import type { z } from 'zod';
 import type { DeliverableRevision } from '../db/repos/review.js';
 import type { Message } from '../db/repos/room.js';
-import { TERMINAL_TASK_STATES, type StudioTask } from '../db/repos/tasks.js';
+import { taskOutcome, TERMINAL_TASK_STATES, type StudioTask } from '../db/repos/tasks.js';
 import type { activityStateSchema } from '../shared/browser.js';
+import { excerpt } from '../text.js';
 
 export type ActivityState = z.infer<typeof activityStateSchema>;
 
@@ -36,13 +37,9 @@ export interface ActivityInput {
   deliveringMs: number;
 }
 
-export const excerpt = (text: string, max = 80) => { const line = text.replace(/\s+/g, ' ').trim(); return line.length > max ? `${line.slice(0, max - 1)}…` : line; };
-
-const outcomeOf = (task: StudioTask) => (task.outcome && typeof task.outcome === 'object' ? task.outcome : {}) as Record<string, unknown>;
-
 /** The clarification a task posted that nobody has answered yet. */
 function openQuestion(task: StudioTask, input: ActivityInput): string | undefined {
-  const id = outcomeOf(task).clarification_message_id;
+  const id = taskOutcome(task).clarification_message_id;
   const message = typeof id === 'string' ? input.message(id) : undefined;
   if (!message || message.links.answer_message_id) return undefined;
   return message.body_md;
@@ -51,7 +48,7 @@ function openQuestion(task: StudioTask, input: ActivityInput): string | undefine
 /** Why the binding's newest task needs a person: it failed, Ardent lost track of it, or the agent reported itself blocked. */
 function blockedBy(task: StudioTask, input: ActivityInput): string | undefined {
   if (!TERMINAL_TASK_STATES.includes(task.state)) return undefined;
-  const outcome = outcomeOf(task);
+  const outcome = taskOutcome(task);
   const error = typeof outcome.error === 'string' && outcome.error ? outcome.error : undefined;
   if (task.state === 'failed') return error ?? `${task.title} failed`;
   if (task.state === 'unknown') return error ?? `Ardent does not know how ${task.title} ended`;

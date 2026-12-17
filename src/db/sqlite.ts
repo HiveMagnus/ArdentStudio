@@ -3,7 +3,6 @@ import { pathToFileURL } from 'node:url';
 // The native module bundles patched SQLite independently of the host Node version.
 import { DatabaseSync, StatementSync, enhance } from '@photostructure/sqlite';
 
-
 function sqliteOperation<T>(action: () => T): T {
   try { return action(); } catch (error) {
     if (error instanceof Error && 'sqliteCodeName' in error && typeof error.sqliteCodeName === 'string') {
@@ -26,17 +25,27 @@ export function assertPatchedSqliteVersion(version: unknown): void {
   }
 }
 
-/** Application storage boundary. Keep transaction ownership on the same connection. */
+/**
+ * Prepared statements kept per connection, the least recently used dropped first. Preparing a statement
+ * costs several times more than running a typical query, and the repositories prepare on every call.
+ */
+const STATEMENT_CACHE_SIZE = 500;
+
+/**
+ * Application storage boundary. Keep transaction ownership on the same connection. Statements are shared
+ * through the cache, so each call runs to completion (SQLite resets the statement first); there is no
+ * iterator that could be left half-read.
+ */
 class Statement {
   constructor(private readonly statement: StatementSync) {}
   run(...parameters: unknown[]): ReturnType<StatementSync['run']> { return sqliteOperation(() => this.statement.run(...parameters)); }
   get(...parameters: unknown[]): unknown { return sqliteOperation(() => this.statement.get(...parameters)); }
   all(...parameters: unknown[]): unknown[] { return sqliteOperation(() => this.statement.all(...parameters)); }
-  iterate(...parameters: unknown[]): IterableIterator<unknown> { return this.statement.iterate(...parameters); }
 }
 
-export class Database {
+class Database {
   readonly #database: ReturnType<typeof enhance<DatabaseSync>>;
+  readonly #statements = new Map<string, Statement>();
 
   constructor(path: string, options: Options = {}) {
     let location: string | URL = path;
@@ -61,13 +70,26 @@ export class Database {
 
   get inTransaction(): boolean { return this.#database.isTransaction; }
   get open(): boolean { return this.#database.isOpen; }
-  prepare(sql: string): Statement { return new Statement(sqliteOperation(() => this.#database.prepare(sql))); }
+  prepare(sql: string): Statement {
+    let statement = this.#statements.get(sql);
+    if (statement) {
+      this.#statements.delete(sql);
+    } else {
+      statement = new Statement(sqliteOperation(() => this.#database.prepare(sql)));
+      if (this.#statements.size >= STATEMENT_CACHE_SIZE) this.#statements.delete(this.#statements.keys().next().value!);
+    }
+    this.#statements.set(sql, statement);
+    return statement;
+  }
   exec(sql: string): this { sqliteOperation(() => this.#database.exec(sql)); return this; }
   pragma(sql: string, options?: { simple?: boolean }): unknown { return sqliteOperation(() => this.#database.pragma(sql, options)); }
   transaction<F extends (...args: never[]) => unknown>(fn: F) {
     return this.#database.transaction(fn);
   }
-  close(): void { if (this.#database.isOpen) this.#database.close(); }
+  close(): void {
+    this.#statements.clear();
+    if (this.#database.isOpen) this.#database.close();
+  }
 }
 
 export default Database;

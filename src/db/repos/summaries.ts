@@ -3,6 +3,7 @@
 // which decide whether a change needs a project.updated event.
 import type { z } from 'zod';
 import type { lastActivitySchema, projectCountsSchema } from '../../shared/browser.js';
+import { excerpt } from '../../text.js';
 import type { Db } from '../database.js';
 import { readJson, writeJson } from '../json.js';
 import type { TeamBody } from './team.js';
@@ -17,10 +18,6 @@ export const COUNT_EVENT_TYPES: ReadonlySet<string> = new Set([
 
 const ACTIVE_STATES = "('queued', 'running', 'input_required', 'pausing', 'paused')";
 
-const excerpt = (text: string, max = 120) => {
-  const line = text.replace(/\s+/g, ' ').trim();
-  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
-};
 
 interface Candidate { type: string; at: string; text: () => string }
 
@@ -71,7 +68,7 @@ export class ProjectSummaryRepository {
     if (message) {
       candidates.push({ type: 'message.created', at: message.created_at, text: () => {
         const author = readJson<{ kind: string; user_id?: string; role_key?: string | null }>(message.author_json, { kind: 'system' });
-        const body = excerpt(message.body_md);
+        const body = excerpt(message.body_md, 120);
         if (author.kind === 'system') return body;
         const who = author.kind === 'user' ? author.user_id ?? 'Someone' : roleName(author.role_key) ?? 'An agent';
         const verb = message.kind === 'clarification' ? ' asked' : message.kind === 'decision_proposal' ? ' proposed' : message.kind === 'summary' ? ' summarized' : '';
@@ -79,7 +76,7 @@ export class ProjectSummaryRepository {
       } });
     }
     const decision = get<{ title: string; decided_by: string; created_at: string }>('SELECT title, decided_by, created_at FROM decisions WHERE project_id = ? ORDER BY created_at DESC, id DESC LIMIT 1');
-    if (decision) candidates.push({ type: 'decision.created', at: decision.created_at, text: () => `${decision.decided_by} pinned a decision: ${excerpt(decision.title)}` });
+    if (decision) candidates.push({ type: 'decision.created', at: decision.created_at, text: () => `${decision.decided_by} pinned a decision: ${excerpt(decision.title, 120)}` });
     const revision = get<{ name: string; revision: number; producer_role: string | null; received_at: string }>(`SELECT d.name, r.revision, d.producer_role, r.received_at
       FROM deliverable_revisions r JOIN deliverables d ON d.id = r.deliverable_id WHERE d.project_id = ? ORDER BY r.received_at DESC, r.id DESC LIMIT 1`);
     if (revision) candidates.push({ type: 'deliverable.revision.created', at: revision.received_at, text: () => `${roleName(revision.producer_role) ?? 'An agent'} delivered ${excerpt(revision.name, 80)} r${revision.revision}` });
