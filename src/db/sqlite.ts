@@ -1,29 +1,8 @@
-import { pathToFileURL } from 'node:url';
+// The storage boundary shared by the suite products: @photostructure/sqlite bundles patched SQLite
+// independently of the host Node version, and HiveCommon enforces the suite's minimum version.
+import { SqliteDatabase, type SqliteDatabaseOptions } from '@hivemagnus/hive-common/sqlite';
 
-// The native module bundles patched SQLite independently of the host Node version.
-import { DatabaseSync, StatementSync, enhance } from '@photostructure/sqlite';
-
-function sqliteOperation<T>(action: () => T): T {
-  try { return action(); } catch (error) {
-    if (error instanceof Error && 'sqliteCodeName' in error && typeof error.sqliteCodeName === 'string') {
-      // Preserve native numeric details while keeping existing busy/locked retry behavior.
-      Object.assign(error, { code: error.sqliteCodeName });
-    }
-    throw error;
-  }
-}
-
-type Options = { readonly?: boolean; fileMustExist?: boolean; timeout?: number };
-
-export function assertPatchedSqliteVersion(version: unknown): void {
-  const match = typeof version === 'string' ? /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(version) : null;
-  if (!match) throw new Error('Cannot verify embedded SQLite version');
-  const [major, minor, patch] = match.slice(1).map(Number);
-  if (major === undefined || minor === undefined || patch === undefined ||
-      !(major > 3 || (major === 3 && (minor > 54 || (minor === 54 && patch >= 1))))) {
-    throw new Error('Embedded SQLite 3.54.1 or later is required');
-  }
-}
+export { assertPatchedSqliteVersion } from '@hivemagnus/hive-common/sqlite';
 
 /**
  * Prepared statements kept per connection, the least recently used dropped first. Preparing a statement
@@ -31,64 +10,10 @@ export function assertPatchedSqliteVersion(version: unknown): void {
  */
 const STATEMENT_CACHE_SIZE = 500;
 
-/**
- * Application storage boundary. Keep transaction ownership on the same connection. Statements are shared
- * through the cache, so each call runs to completion (SQLite resets the statement first); there is no
- * iterator that could be left half-read.
- */
-class Statement {
-  constructor(private readonly statement: StatementSync) {}
-  run(...parameters: unknown[]): ReturnType<StatementSync['run']> { return sqliteOperation(() => this.statement.run(...parameters)); }
-  get(...parameters: unknown[]): unknown { return sqliteOperation(() => this.statement.get(...parameters)); }
-  all(...parameters: unknown[]): unknown[] { return sqliteOperation(() => this.statement.all(...parameters)); }
-}
-
-class Database {
-  readonly #database: ReturnType<typeof enhance<DatabaseSync>>;
-  readonly #statements = new Map<string, Statement>();
-
-  constructor(path: string, options: Options = {}) {
-    let location: string | URL = path;
-    if (options.fileMustExist) {
-      if (path === ':memory:') throw new Error('An existing on-disk database is required');
-      const uri = pathToFileURL(path);
-      uri.searchParams.set('mode', options.readonly ? 'ro' : 'rw');
-      location = uri;
-    }
-    this.#database = enhance(new DatabaseSync(location, {
-      readOnly: options.readonly ?? false,
-      timeout: options.timeout ?? 5000,
-    }));
-    try {
-      const row: unknown = this.#database.prepare('SELECT sqlite_version() AS version').get();
-      assertPatchedSqliteVersion(row !== null && typeof row === 'object' && 'version' in row ? row.version : undefined);
-    } catch (error) {
-      this.#database.close();
-      throw error;
-    }
-  }
-
-  get inTransaction(): boolean { return this.#database.isTransaction; }
-  get open(): boolean { return this.#database.isOpen; }
-  prepare(sql: string): Statement {
-    let statement = this.#statements.get(sql);
-    if (statement) {
-      this.#statements.delete(sql);
-    } else {
-      statement = new Statement(sqliteOperation(() => this.#database.prepare(sql)));
-      if (this.#statements.size >= STATEMENT_CACHE_SIZE) this.#statements.delete(this.#statements.keys().next().value!);
-    }
-    this.#statements.set(sql, statement);
-    return statement;
-  }
-  exec(sql: string): this { sqliteOperation(() => this.#database.exec(sql)); return this; }
-  pragma(sql: string, options?: { simple?: boolean }): unknown { return sqliteOperation(() => this.#database.pragma(sql, options)); }
-  transaction<F extends (...args: never[]) => unknown>(fn: F) {
-    return this.#database.transaction(fn);
-  }
-  close(): void {
-    this.#statements.clear();
-    if (this.#database.isOpen) this.#database.close();
+/** Application storage boundary. Keep transaction ownership on the same connection. */
+class Database extends SqliteDatabase {
+  constructor(path: string, options: Omit<SqliteDatabaseOptions, 'statementCacheSize' | 'blobsAsBuffers'> = {}) {
+    super(path, { ...options, statementCacheSize: STATEMENT_CACHE_SIZE });
   }
 }
 
