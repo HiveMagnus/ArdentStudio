@@ -111,6 +111,18 @@ describe('configuration', () => {
     expect(loadConfig({ ...base, ARDENT_STUDIO_MAX_HANDOFFS_PER_TASK: '5', ARDENT_STUDIO_MAX_HANDOFF_CHAIN: '12' })).toMatchObject({ maxHandoffsPerTask: 5, maxHandoffChain: 12 });
   });
 
+  it('reads the optional HiveXUI address announcements link back to', () => {
+    const webhook = { ARDENT_STUDIO_CHATTERMOST_WEBHOOK_URL: 'https://chat.example.com/api/v4/webhooks/incoming/id/fixture-secret' };
+    expect(loadConfig({ ...base, ...webhook }).chattermost).toEqual({ webhookUrl: webhook.ARDENT_STUDIO_CHATTERMOST_WEBHOOK_URL });
+    expect(loadConfig({ ...base, ...webhook, ARDENT_STUDIO_HIVEXUI_URL: 'https://console.example.com/' }).chattermost?.hivexuiUrl).toBe('https://console.example.com');
+    // Without a webhook it is accepted and unused.
+    expect(loadConfig({ ...base, ARDENT_STUDIO_HIVEXUI_URL: 'https://console.example.com' }).chattermost).toBeUndefined();
+    for (const bad of ['console.example.com', 'http://console.example.com', 'https://fixture@console.example.com', 'https://console.example.com/?a=1', 'https://console.example.com/#top']) {
+      expect(issues({ ...base, ...webhook, ARDENT_STUDIO_HIVEXUI_URL: bad })).toEqual(['ARDENT_STUDIO_HIVEXUI_URL']);
+    }
+    expect(loadConfig({ ...base, ...webhook, ARDENT_STUDIO_HIVEXUI_URL: 'http://127.0.0.1:8080' }).chattermost?.hivexuiUrl).toBe('http://127.0.0.1:8080');
+  });
+
   it('reads optional native issuers for service tokens', () => {
     expect(loadConfig(base).oathweave.nativeIssuers).toEqual([]);
     expect(loadConfig({ ...base, OATHWEAVE_NATIVE_ISSUERS: 'hive-iam, other-iam' }).oathweave.nativeIssuers).toEqual(['hive-iam', 'other-iam']);

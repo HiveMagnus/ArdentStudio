@@ -51,7 +51,8 @@ export interface Config {
   };
   magnus: ServiceClientConfig;
   hivemem: HiveMemConfig;
-  chattermost: { webhookUrl: string } | undefined;
+  /** ARDENT_STUDIO_CHATTERMOST_WEBHOOK_URL, and ARDENT_STUDIO_HIVEXUI_URL for links back to Studio pages. */
+  chattermost: { webhookUrl: string; hivexuiUrl?: string | undefined } | undefined;
 }
 
 export class ConfigError extends Error {
@@ -88,6 +89,7 @@ export const ENV_CATALOG: ReadonlyArray<{ name: string; required: boolean; secre
   { name: 'ARDENT_STUDIO_HIVEMEM_CLIENT_SECRET', required: true, secret: true, description: 'Secret of the HiveMem machine client.' },
   { name: 'ARDENT_STUDIO_HIVEMEM_SCOPE', required: false, secret: false, description: 'Scope for HiveMem service tokens. Default "hivemem:workspaces:write hivemem:memories:write".' },
   { name: 'ARDENT_STUDIO_CHATTERMOST_WEBHOOK_URL', required: false, secret: true, description: 'Optional ChatterMost incoming-webhook URL for one-way announcements. The URL contains its secret.' },
+  { name: 'ARDENT_STUDIO_HIVEXUI_URL', required: false, secret: false, description: 'Optional HiveXUI address people open Studio at (https://console.example.com). Used only to link ChatterMost announcements back to the project.' },
   { name: 'ARDENT_STUDIO_ALLOW_PLAINTEXT_SERVICES', required: false, secret: false, description: 'true allows http:// service URLs on non-loopback hosts (isolated container networks only). Default false.' },
 ];
 
@@ -198,6 +200,12 @@ export function loadConfig(env: Env = process.env): Config {
     else if (!/\/hooks\/|\/webhooks\/incoming\//.test(new URL(webhook).pathname)) {
       issues.push({ name: 'ARDENT_STUDIO_CHATTERMOST_WEBHOOK_URL', message: 'must be an incoming-webhook URL' });
     } else chattermost = { webhookUrl: webhook };
+  }
+  const hivexui = value('ARDENT_STUDIO_HIVEXUI_URL');
+  if (hivexui) {
+    const problem = urlIssue(hivexui, { httpsOnly: false, allowPlaintext }) ?? (new URL(hivexui).search ? 'must not contain a query' : undefined);
+    if (problem) issues.push({ name: 'ARDENT_STUDIO_HIVEXUI_URL', message: problem });
+    else if (chattermost) chattermost.hivexuiUrl = trimTrailingSlashes(hivexui);
   }
 
   const config: Config = {
