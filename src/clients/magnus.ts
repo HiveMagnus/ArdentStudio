@@ -81,10 +81,8 @@ import { DelegationError, type PersonTokenExchange } from './token-exchange.js';
 import { trimTrailingSlashes } from '../url.js';
 
 export {
-  ARDENT_RECOVERY_ACTIONS, ARDENT_SERVICE_ADMIN_ACTIONS, ARDENT_SERVICE_CONFIG_PATHS, ARDENT_STUDIO_CAPABILITY, ARDENT_STUDIO_EVENT_KINDS,
-  ARDENT_UNSUPPORTED_CAPABILITY, ardentAgentOperationSchema, ardentTaskDoneEventSchema, ardentTaskJournalEventSchema, ardentTaskRecoveryDecisionSchema,
-  ardentTaskTextEventSchema, ardentTeamMissionSchema, ardentUnsupportedCapabilityDetailsSchema,
-  type ArdentTaskRecoveryDecision,
+  ARDENT_SERVICE_CONFIG_PATHS, ARDENT_STUDIO_CAPABILITY, ARDENT_UNSUPPORTED_CAPABILITY, ardentAgentOperationSchema, ardentTaskDoneEventSchema,
+  ardentTaskJournalEventSchema, ardentTaskTextEventSchema, ardentTeamMissionSchema, type ArdentTaskRecoveryDecision,
 } from '@hivemagnus/magnus-contracts/ardent-service';
 export { ARDENT_CONTEXT_ITEMS_MAX_BYTES } from '@hivemagnus/magnus-contracts/browser';
 
@@ -309,7 +307,6 @@ export type ArdentConfigSaved = z.infer<typeof ardentConfigSavedSchema>;
 export type ArdentSkillInstallResult = z.infer<typeof ardentSkillInstallResultSchema>;
 export type ArdentTeamMission = z.infer<typeof ardentTeamMissionSchema>;
 export type ArdentContextItem = z.infer<typeof ardentContextItemSchema>;
-export type ArdentDevelopmentRecord = z.infer<typeof ardentDevelopmentRecordSchema>;
 export type ArdentTaskEvent = z.infer<typeof ardentTaskJournalEventSchema>;
 /**
  * New Agent's request. With an emberpath_alias model it carries the write-only emberpath_client_key (Magnus 3.5.0),
@@ -739,7 +736,7 @@ class SerializedBody {
  * x-request-id, traceparent (and tracestate) of the current request, or new ones for background work, and
  * x-hive-execution: the call's own execution context when it has one, otherwise the request's.
  */
-export function correlationHeaders(execution?: ExecutionContext): Record<string, string> {
+function correlationHeaders(execution?: ExecutionContext): Record<string, string> {
   const headers = outboundHeaders();
   if (!headers[HIVE_HEADERS.requestId]) {
     headers[HIVE_HEADERS.requestId] = generateRequestId();

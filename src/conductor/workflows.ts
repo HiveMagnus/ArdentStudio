@@ -14,13 +14,12 @@ import { TERMINAL_TASK_STATES, type StudioTask, type TaskState } from '../db/rep
 import { ACTIVE_RUN_STATES, type WorkflowNode, type WorkflowNodeState, type WorkflowRun, type WorkflowRunState, type WorkflowSourceTemplate, type WorkflowSpec } from '../db/repos/workflows.js';
 import type { Store } from '../db/store.js';
 import type { Logger } from '../logger.js';
-import type { WorkflowAction, workflowNodeSchema, workflowRunSchema } from '../shared/browser.js';
+import type { WorkflowAction, workflowRunSchema } from '../shared/browser.js';
 import { excerpt } from './activity.js';
 import type { Conductor } from './conductor.js';
 import { studioRef } from './execution.js';
 
 export type PublicWorkflowRun = z.infer<typeof workflowRunSchema>;
-export type PublicWorkflowNode = z.infer<typeof workflowNodeSchema>;
 
 /** What the engine needs of the conductor. */
 export type WorkflowHost = Pick<Conductor, 'queueTask' | 'ensureTeamConversation' | 'cancel' | 'kick'>;

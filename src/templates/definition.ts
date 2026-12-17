@@ -14,7 +14,7 @@ import { agentTemplateBodySchema, emberpathAliasSchema, type definitionOmissionS
 
 export {
   agentDefinitionSha256, agentPersonaSha256, canonicalJson, credentialLikePaths, sealAgentDefinition, verifyAgentDefinition,
-  type AgentDefinition, type AgentDefinitionBody, type AgentDefinitionCheck,
+  type AgentDefinition, type AgentDefinitionBody,
 } from '@hivemagnus/magnus-contracts/agent-definition';
 export type DefinitionOmission = z.infer<typeof definitionOmissionSchema>;
 export interface DefinitionIgnored { path: string; reason: string }

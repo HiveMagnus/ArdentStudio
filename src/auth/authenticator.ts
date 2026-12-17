@@ -3,11 +3,7 @@
 // minutes, USER actor with a session, and an online session check through userinfo.
 // Failure is closed. Studio accepts people only; service tokens are refused everywhere except on
 // routes that opt in (the audit export), where a service gets only SERVICE_PERMISSIONS.
-import {
-  createOathweaveVerifier as createSharedVerifier,
-  OATHWEAVE_SESSION_CACHE_TTL_MS,
-  OATHWEAVE_STREAM_RECHECK_MS,
-} from '@hivemagnus/hive-common/oathweave';
+import { createOathweaveVerifier as createSharedVerifier, OATHWEAVE_STREAM_RECHECK_MS } from '@hivemagnus/hive-common/oathweave';
 import type { JWTVerifyGetKey } from 'jose';
 import { ARDENT_STUDIO_AUDIENCE, type ArdentStudioPermission } from '../shared/browser.js';
 import { effectivePermissions, linkFor, type IdentityLink } from './links.js';
@@ -74,8 +70,6 @@ export class AccessDenied extends Error {
   override name = 'AccessDenied';
 }
 
-/** How long a userinfo answer is reused, measured from when the request started. */
-export const SESSION_CACHE_TTL_MS = OATHWEAVE_SESSION_CACHE_TTL_MS;
 /** How often an open stream re-checks its token. */
 export const STREAM_RECHECK_MS = OATHWEAVE_STREAM_RECHECK_MS;
 /**
