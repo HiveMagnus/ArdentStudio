@@ -16,6 +16,7 @@ import type { Config } from './config.js';
 import { openDatabase } from './db/database.js';
 import { systemClock, type Clock } from './db/json.js';
 import { Store } from './db/store.js';
+import { Announcer } from './events/announcer.js';
 import { EventBus } from './events/bus.js';
 import { KnowledgeSync } from './knowledge/sync.js';
 import { createLogger, type Logger } from './logger.js';
@@ -74,6 +75,9 @@ export function createService(config: Config, options: { logger?: Logger; clock?
     ? new HiveMemClient({ baseUrl: config.hivemem.url, tokens: new ServiceTokenProvider(tokenOptions(config.hivemem)), ...(options.fetch ? { fetch: options.fetch } : {}) })
     : new LinkedHiveMem(config.hivemem.directoryUrl, tokenOptions(config.hivemem));
   const chattermost = config.chattermost ? new ChatterMostClient(config.chattermost.webhookUrl, options.fetch) : undefined;
+  // Announces a few committed events through the webhook, in the background; nothing without one.
+  const announcer = chattermost ? new Announcer({ store, bus, chattermost, logger, people: config.oathweave.identities,
+    hivexuiUrl: config.chattermost?.hivexuiUrl }) : undefined;
   const knowledge = new KnowledgeSync(store, blobs, hivemem instanceof LinkedHiveMem ? (id) => hivemem.clientFor(id) : hivemem, logger);
   const agents = new AgentDirectory(magnus, store);
   const authenticate = options.authenticate ?? createAuthenticator(
@@ -119,6 +123,7 @@ export function createService(config: Config, options: { logger?: Logger; clock?
       maintenance.unref();
     },
     async stop() {
+      announcer?.stop();
       closing.abort();
       if (maintenance) clearInterval(maintenance);
       await conductor.stop();

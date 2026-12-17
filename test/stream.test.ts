@@ -127,6 +127,26 @@ describe('project stream', () => {
     expect(await stream.next()).toBeUndefined();
   });
 
+  it('ends, without an unhandled rejection, when a re-check finds the database closed', async () => {
+    const unhandled: unknown[] = [];
+    const record = (reason: unknown) => { unhandled.push(reason); };
+    process.on('unhandledRejection', record);
+    try {
+      ctx = await createTestContext({ streamRecheckMs: 20 });
+      const project = await createProject(ctx);
+      const stream = await connect(project.id);
+      // The service stops and closes its database while the stream is still open and re-checking.
+      const closing = ctx;
+      ctx = undefined as unknown as TestContext;
+      await closing.close();
+      expect(await stream.next()).toBeUndefined();
+      await new Promise(resolve => setTimeout(resolve, 60));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', record);
+    }
+  });
+
   it('requires read permission and an existing project', async () => {
     ctx = await createTestContext();
     const project = await createProject(ctx);

@@ -60,9 +60,10 @@ export function streamRoutes(register: ReturnType<typeof createRouter>, deps: Ro
       // A stream must not outlive logout or the caller's place in the project: re-check both while it is open.
       const recheck = setInterval(() => {
         if (!token) { close(); return; }
+        // A re-check that cannot answer (sign-in refused, or the database closed under it) ends the stream.
         deps.authenticate(token).then(current => {
           if (!current.permissions.includes('ardentstudio:projects:read') || deps.access.roleIn(current, projectId) === null) close();
-        }, close);
+        }).catch(close);
       }, deps.streamRecheckMs ?? STREAM_RECHECK_MS);
 
       let last: number;

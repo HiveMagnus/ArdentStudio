@@ -91,4 +91,6 @@ workspace is kept and can be removed in HiveMem when it is no longer wanted.
 ## Logs
 
 JSON lines on stderr. Logs carry ids, counts and error summaries, never tokens, secrets or file
-contents.
+contents. A ChatterMost announcement the webhook refused or that timed out is logged as `ChatterMost
+announcement failed` with the project id, the event and the HTTP status or error class, never the
+webhook URL; it is not retried.

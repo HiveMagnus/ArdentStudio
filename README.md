@@ -106,10 +106,29 @@ when a required setting is missing or unsafe.
 | `ARDENT_STUDIO_HIVEMEM_CLIENT_ID` | yes | | Machine client for the audience `hivemem`. |
 | `ARDENT_STUDIO_HIVEMEM_CLIENT_SECRET` | yes (secret) | | Its secret. |
 | `ARDENT_STUDIO_HIVEMEM_SCOPE` | | `hivemem:workspaces:write hivemem:memories:write` | Token scope. |
-| `ARDENT_STUDIO_CHATTERMOST_WEBHOOK_URL` | (secret) | | Optional incoming-webhook URL for announcements. |
+| `ARDENT_STUDIO_CHATTERMOST_WEBHOOK_URL` | (secret) | | Optional incoming-webhook URL for [announcements](#chattermost-announcements). |
+| `ARDENT_STUDIO_HIVEXUI_URL` | | | Optional HiveXUI address people open Studio at (`https://console.example.com`). Used only to link announcements back to the project. |
 | `ARDENT_STUDIO_ALLOW_PLAINTEXT_SERVICES` | | `false` | Allow `http://` service URLs off loopback (isolated container networks only). Never applies to Oathweave URLs. |
 
 Service URLs must use HTTPS except on loopback. For a private CA, set `NODE_EXTRA_CA_CERTS`.
+
+### ChatterMost announcements
+
+With `ARDENT_STUDIO_CHATTERMOST_WEBHOOK_URL` set, Studio posts one short message, as Ardent Project
+Studio, to the webhook's channel when:
+
+- an agent delivers a deliverable revision for review;
+- a person records a review decision (accepted, changes requested or rejected);
+- a person exports deliverables;
+- a task fails, or Ardent holds a task until a person decides how it recovers.
+
+A message names the project, the deliverable or the team role and, from the account links, the
+display name of the person who acted, with a link to the project's Review or Conversation Room page
+in HiveXUI when `ARDENT_STUDIO_HIVEXUI_URL` is set. It never carries message bodies, task titles,
+review notes, errors, file contents or user ids, and projects limited to listed members are never
+announced. Messages are posted after the change is saved, in the background and in order, once each
+with a 10-second timeout and no retry: a slow or failing webhook never delays or fails the change,
+and its failures are logged without the webhook URL. Without the variable nothing is posted.
 
 ## API
 

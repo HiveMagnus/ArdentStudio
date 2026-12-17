@@ -7,6 +7,7 @@ import { OperationRelay } from '../src/agents/operations.js';
 import type { IdentityLink } from '../src/auth/links.js';
 import { createAuthenticator, createOathweaveVerifier } from '../src/auth/authenticator.js';
 import { BlobStore } from '../src/blobs/store.js';
+import { ChatterMostClient } from '../src/clients/chattermost.js';
 import type { KnowledgeSyncRequest, KnowledgeSyncResponse } from '../src/clients/hivemem.js';
 import { MagnusClient } from '../src/clients/magnus.js';
 import { ACCESS_TOKEN_TYPE, PersonTokenExchange, TOKEN_EXCHANGE_GRANT } from '../src/clients/token-exchange.js';
@@ -18,6 +19,7 @@ import type { ArtifactImporter } from '../src/review/importer.js';
 import { openDatabase } from '../src/db/database.js';
 import type { Clock } from '../src/db/json.js';
 import { Store } from '../src/db/store.js';
+import { Announcer } from '../src/events/announcer.js';
 import { EventBus } from '../src/events/bus.js';
 import { KnowledgeSync } from '../src/knowledge/sync.js';
 import { silentLogger, type Logger } from '../src/logger.js';
@@ -92,6 +94,8 @@ export function userinfoFetch(revoked: Set<string> = new Set()): typeof fetch {
 }
 
 export const TOKEN_URL = 'https://identity.example.com/api/v1/oauth/token';
+/** The ChatterMost incoming webhook announcements go to in tests. The last segment is its secret. */
+export const ANNOUNCE_WEBHOOK_URL = 'https://chat.example.com/api/v4/webhooks/incoming/fixture-hook/fixture-webhook-secret';
 export const MAGNUS_CLIENT_ID = 'ardentstudio-magnus';
 export const MAGNUS_CLIENT_SECRET = 'fixture-magnus-client-secret';
 
@@ -189,6 +193,8 @@ export interface TestContext {
   live: LiveText;
   hivemem: FakeHiveMem;
   knowledge: KnowledgeSync;
+  /** ChatterMost announcements, when the context was created with `announce`. */
+  announcer: Announcer | undefined;
   keys: Keys;
   revoked: Set<string>;
   token: (claims?: Parameters<typeof signToken>[1]) => Promise<string>;
@@ -199,7 +205,9 @@ export interface TestContext {
 
 let keyCache: Promise<Keys> | undefined;
 
-export async function createTestContext(options: { clock?: Clock; maxBlobBytes?: number; heartbeatMs?: number; streamRecheckMs?: number; seed?: boolean; conductor?: Partial<ConductorOptions>; docx?: DocxConverter; agentCacheMs?: number; logger?: Logger; people?: readonly IdentityLink[] } = {}): Promise<TestContext> {
+export async function createTestContext(options: { clock?: Clock; maxBlobBytes?: number; heartbeatMs?: number; streamRecheckMs?: number; seed?: boolean; conductor?: Partial<ConductorOptions>; docx?: DocxConverter; agentCacheMs?: number; logger?: Logger; people?: readonly IdentityLink[];
+  /** Announce to ANNOUNCE_WEBHOOK_URL through this fetch, linking back to hivexuiUrl when given. */
+  announce?: { fetch: typeof fetch; hivexuiUrl?: string } } = {}): Promise<TestContext> {
   const dir = mkdtempSync(join(tmpdir(), 'ardent-studio-test-'));
   const clock = options.clock ?? { now: () => new Date() };
   const db = openDatabase(join(dir, 'studio.sqlite'));
@@ -225,6 +233,8 @@ export async function createTestContext(options: { clock?: Clock; maxBlobBytes?:
   importer.start();
   const operations = new OperationRelay(store, magnusClient, options.logger ?? silentLogger, { pollMs: 20, onFinished: () => agents.invalidate() });
   const proposer = new TeamProposer(store, agents, conductor);
+  const announcer = options.announce ? new Announcer({ store, bus, logger: options.logger ?? silentLogger, people: options.people ?? LINKS,
+    chattermost: new ChatterMostClient(ANNOUNCE_WEBHOOK_URL, options.announce.fetch), hivexuiUrl: options.announce.hivexuiUrl }) : undefined;
   const app = createApp({ operations, proposer, store, blobs, bus, authenticate, agents, hivemem, knowledge, logger: options.logger ?? silentLogger, conductor, live, magnus: magnusClient, docx: options.docx, people: options.people ?? LINKS,
     ...(options.heartbeatMs ? { heartbeatMs: options.heartbeatMs } : {}), ...(options.streamRecheckMs ? { streamRecheckMs: options.streamRecheckMs } : {}) });
   let counter = 0;
@@ -241,8 +251,9 @@ export async function createTestContext(options: { clock?: Clock; maxBlobBytes?:
     return app.request(`${ARDENT_STUDIO_API_PREFIX}${path}`, { method, headers, ...(body !== undefined ? { body } : {}) });
   };
   return {
-    dir, store, blobs, bus, app, magnus, magnusClient, oathweave, conductor, importer, operations, live, hivemem, knowledge, keys, revoked, token, serviceToken, call,
+    dir, store, blobs, bus, app, magnus, magnusClient, oathweave, conductor, importer, operations, live, hivemem, knowledge, announcer, keys, revoked, token, serviceToken, call,
     close: async () => {
+      announcer?.stop();
       await conductor.stop(); await importer.stop(); await operations.stop(); await magnus.close(); db.close(); rmSync(dir, { recursive: true, force: true });
       magnus.assertContract();
     },
