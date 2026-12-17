@@ -139,8 +139,7 @@ export function roomRoutes(register: ReturnType<typeof createRouter>, deps: AppD
     const project = requireActive(requireProject(store, conversation.project_id));
     const input = body as z.infer<typeof postMessageRequestSchema>;
     if (conversation.stopped_at) throw new ApiError(409, 'CONVERSATION_STOPPED', 'This conversation was stopped');
-    const files = new Set(store.files.list(project.id).map(file => file.id));
-    const foreign = input.attachments.filter(id => !files.has(id));
+    const foreign = input.attachments.filter(id => store.files.get(id)?.project_id !== project.id);
     if (foreign.length) throw new ApiError(422, 'UNKNOWN_FILE', 'Attachments must be files of this project', { files: foreign });
     for (const id of [input.reply_to, input.thread_root]) {
       if (id && store.room.message(id)?.project_id !== project.id) throw new ApiError(422, 'UNKNOWN_MESSAGE', 'reply_to and thread_root must be messages of this project');

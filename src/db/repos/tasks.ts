@@ -186,6 +186,11 @@ export class TaskRepository {
     return (this.db.prepare('SELECT * FROM tasks WHERE workflow_run_id = ? ORDER BY workflow_node_key, workflow_attempt').all(runId) as TaskRow[]).map(toTask);
   }
 
+  /** Every task of one agent binding in a project, oldest first. */
+  forBinding(projectId: string, bindingId: string): StudioTask[] {
+    return (this.db.prepare('SELECT * FROM tasks WHERE project_id = ? AND binding_id = ? ORDER BY created_at, id').all(projectId, bindingId) as TaskRow[]).map(toTask);
+  }
+
   /** Active tasks of one agent binding in a project. */
   activeForBinding(projectId: string, bindingId: string): StudioTask[] {
     return this.list(projectId, ACTIVE_TASK_STATES).filter(task => task.binding_id === bindingId && task.state !== 'input_required');

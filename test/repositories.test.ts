@@ -66,6 +66,22 @@ describe('room, task, review and agent repositories', () => {
     expect(taskOutcome({ outcome: null })).toEqual({});
   });
 
+  it('list one binding\'s tasks in a project, oldest first, whatever their state', async () => {
+    ctx = await createTestContext();
+    const project = await createProject(ctx);
+    const other = await createProject(ctx);
+    const lead = ctx.store.team.ensureBinding('node1~lead', 'Story Lead');
+    const editor = ctx.store.team.ensureBinding('node1~editor', 'Editor');
+    const create = (projectId: string, bindingId: string, title: string) => ctx.store.tasks.create({ projectId, title, mode: 'turn', bindingId, createdBy: 'operator' });
+    const first = create(project.id, lead.id, 'First');
+    create(project.id, editor.id, 'Edit');
+    create(other.id, lead.id, 'Elsewhere');
+    const second = create(project.id, lead.id, 'Second');
+    ctx.store.tasks.setState(first.id, 'completed');
+    expect(ctx.store.tasks.forBinding(project.id, lead.id).map(task => [task.id, task.state])).toEqual([[first.id, 'completed'], [second.id, 'queued']]);
+    expect(ctx.store.tasks.forBinding(project.id, lead.id)).toEqual(ctx.store.tasks.list(project.id).filter(task => task.binding_id === lead.id));
+  });
+
   it('keep deliverable revisions, comments, decisions and exports', async () => {
     ctx = await createTestContext();
     const project = await createProject(ctx);

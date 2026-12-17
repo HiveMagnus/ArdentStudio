@@ -1277,7 +1277,7 @@ export class Conductor {
     if (!bindingId) return;
     const binding = this.store.db.prepare('SELECT agent_ref FROM agent_bindings WHERE id = ?').get(bindingId) as { agent_ref: string } | undefined;
     if (!binding) return;
-    const tasks = this.store.tasks.list(projectId).filter(task => task.binding_id === bindingId);
+    const tasks = this.store.tasks.forBinding(projectId, bindingId);
     const now = this.store.clock.now();
     const deliveringMs = this.options.deliveringMs ?? 20_000;
     const delivered = this.store.review.latestDeliveredBy(projectId, bindingId);

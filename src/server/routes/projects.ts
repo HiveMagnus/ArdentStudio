@@ -27,8 +27,8 @@ export function projectRoutes(register: ReturnType<typeof createRouter>, deps: R
 
   const summary = (project: Project, access: Access): Summary => {
     const { deliverables, brief_md, ...rest } = project;
-    const team = store.team.draft(project.id) ?? store.team.current(project.id);
     const current = store.team.current(project.id);
+    const team = store.team.draft(project.id) ?? current;
     return {
       ...rest,
       brief_excerpt: brief_md.replace(/\s+/g, ' ').trim().slice(0, 240),
@@ -148,21 +148,25 @@ export function projectRoutes(register: ReturnType<typeof createRouter>, deps: R
   register('GET', '/projects/{projectId}/snapshot', async (_c, { params, principal }) => {
     const id = requireProject(store, params.projectId).id;
     // Read the records and their cursor together, so ?after=<seq> resumes exactly after this view.
-    const view = store.db.transaction(() => ({
-      seq: store.events.cursor(id).lastSeq,
-      project: store.projects.get(id)!,
-      summary: summary(store.projects.get(id)!, accessOf(principal, store.projects.get(id)!)),
-      files: store.files.list(id),
-      links: store.links.list(id),
-      current: store.team.current(id) ?? null,
-      draft: store.team.draft(id) ?? null,
-      conversations: store.room.conversations(id),
-      tasks: store.tasks.active(id).map(publicTask),
-      decisions: store.room.decisions(id),
-      activity: activityOf(id),
-      layout: store.room.layout(id) ?? null,
-      team_proposals: store.proposals.open(id),
-    }))();
+    const view = store.db.transaction(() => {
+      const seq = store.events.cursor(id).lastSeq;
+      const project = store.projects.get(id)!;
+      return {
+        seq,
+        project,
+        summary: summary(project, accessOf(principal, project)),
+        files: store.files.list(id),
+        links: store.links.list(id),
+        current: store.team.current(id) ?? null,
+        draft: store.team.draft(id) ?? null,
+        conversations: store.room.conversations(id),
+        tasks: store.tasks.active(id).map(publicTask),
+        decisions: store.room.decisions(id),
+        activity: activityOf(id),
+        layout: store.room.layout(id) ?? null,
+        team_proposals: store.proposals.open(id),
+      };
+    })();
     const { current, draft, ...rest } = view;
     const subject = draft ?? current;
     const validation = subject ? await validateAssignment(view.project, subject.body, deps.agents, { person: personOf(principal) }) : null;
