@@ -10,7 +10,7 @@ import { rootExecution, type ExecutionContext } from '@hivemagnus/hive-common/ex
 import type { z } from 'zod';
 import { newId } from '../ids.js';
 import type { Project } from '../db/repos/projects.js';
-import { TERMINAL_TASK_STATES, type StudioTask, type TaskState } from '../db/repos/tasks.js';
+import { taskOutcome, TERMINAL_TASK_STATES, type StudioTask, type TaskState } from '../db/repos/tasks.js';
 import { ACTIVE_RUN_STATES, type WorkflowNode, type WorkflowNodeState, type WorkflowRun, type WorkflowRunState, type WorkflowSourceTemplate, type WorkflowSpec } from '../db/repos/workflows.js';
 import type { Store } from '../db/store.js';
 import type { Logger } from '../logger.js';
@@ -354,13 +354,13 @@ export class WorkflowEngine {
 
   /** The stored final reply of a finished task. */
   private replyOf(task: StudioTask): string | null {
-    const outcome = (task.outcome && typeof task.outcome === 'object' ? task.outcome : {}) as Record<string, unknown>;
+    const outcome = taskOutcome(task);
     const id = typeof outcome.reply_message_id === 'string' ? outcome.reply_message_id : undefined;
     return id ? this.store.room.message(id)?.body_md ?? null : null;
   }
 
   private errorOf(task: StudioTask): string | null {
-    const outcome = (task.outcome && typeof task.outcome === 'object' ? task.outcome : {}) as Record<string, unknown>;
+    const outcome = taskOutcome(task);
     return typeof outcome.error === 'string' && outcome.error ? outcome.error : null;
   }
 }

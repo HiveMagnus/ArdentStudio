@@ -18,7 +18,7 @@ import type { BlobStore } from '../blobs/store.js';
 import { hivememProjectId, type Project } from '../db/repos/projects.js';
 import type { Conversation, Discussion, Message, MessageAuthor } from '../db/repos/room.js';
 import { sessionKey, type SessionContext } from '../db/repos/sessions.js';
-import { TERMINAL_TASK_STATES, type FrozenSubmission, type StudioTask, type TaskMode, type TaskState } from '../db/repos/tasks.js';
+import { taskOutcome, TERMINAL_TASK_STATES, type FrozenSubmission, type StudioTask, type TaskMode, type TaskState } from '../db/repos/tasks.js';
 import type { TeamRevision } from '../db/repos/team.js';
 import type { Store } from '../db/store.js';
 import { DEFAULT_MAX_HANDOFF_CHAIN, DEFAULT_MAX_HANDOFFS_PER_TASK } from '../config.js';
@@ -165,7 +165,6 @@ const versionAtLeast = (version: string | null, minimum: [number, number, number
   return true;
 };
 
-
 interface TurnContext { project: Project; revision: TeamRevision; role: TeamRole; agentRef: string; bindingId: string }
 
 export class Conductor {
@@ -294,7 +293,7 @@ export class Conductor {
   private resolve(task: StudioTask): TurnContext | string {
     const project = this.store.projects.get(task.project_id);
     if (!project) return 'The project no longer exists.';
-    const revision = task.assignment_revision ? this.store.team.revision(project.id, task.assignment_revision) : this.store.team.current(project.id);
+    const revision = this.revisionOf(task);
     if (!revision) return 'The project has no published team.';
     const role = revision.body.roles.find(item => item.key === task.role_key);
     if (!role) return `Team r${revision.revision} has no role "${task.role_key ?? ''}".`;
@@ -521,7 +520,7 @@ export class Conductor {
       const failed = this.store.tasks.setState(task.id, 'failed', { error: reason, ardent_state: null });
       this.store.emit(task.project_id, 'task.updated', this.taskEvent(failed));
       const handler = this.modes.get(task.mode);
-      const conversationId = task.conversation_id ?? this.store.room.teamConversation(task.project_id)?.id;
+      const conversationId = this.conversationOf(task);
       if (handler) handler.finished(failed, { state: 'failed', reply: null, error: reason });
       else if (conversationId) this.systemMessage(conversationId, `${this.roleName(task)}: ${task.title}. ${reason}`, { task_id: task.id }, task.trigger_message_id);
       this.workflows.taskFinished(failed, { state: 'failed', reply: null, error: reason });
@@ -567,7 +566,7 @@ export class Conductor {
     let message = this.store.room.messageForArdentTask(task.ardent.task_id);
     if (!message) {
       if (!text) return;
-      const conversationId = task.conversation_id ?? this.store.room.teamConversation(task.project_id)?.id;
+      const conversationId = this.conversationOf(task);
       if (!conversationId) return;
       message = this.store.tx(() => {
         const created = this.store.room.addMessage({ conversationId, author: this.agentAuthor(task), kind: task.source.summary === true ? 'summary' : 'reply',
@@ -636,9 +635,9 @@ export class Conductor {
   /** An agent asked for a hand-off. Studio starts it only along a delegates_to or hands_off_to edge of the task's team revision. */
   private handoff(task: StudioTask, event: ArdentTaskEvent): boolean {
     const request = handoffSchema.safeParse(event.detail);
-    const conversationId = task.conversation_id ?? this.store.room.teamConversation(task.project_id)?.id;
+    const conversationId = this.conversationOf(task);
     if (!request.success || !conversationId) return false;
-    const revision = task.assignment_revision ? this.store.team.revision(task.project_id, task.assignment_revision) : this.store.team.current(task.project_id);
+    const revision = this.revisionOf(task);
     const from = this.roleName(task);
     const asked = request.data.to_role.trim();
     const target = revision?.body.roles.find(role => role.key === asked || role.name.toLowerCase() === asked.toLowerCase());
@@ -708,18 +707,18 @@ export class Conductor {
 
   private clarification(task: StudioTask, event: ArdentTaskEvent): void {
     const asked = askSchema.safeParse(event.detail);
-    const conversationId = task.conversation_id ?? this.store.room.teamConversation(task.project_id)?.id;
+    const conversationId = this.conversationOf(task);
     if (!asked.success || !conversationId) return;
     const message = this.store.room.addMessage({ conversationId, author: this.agentAuthor(task), kind: 'clarification', bodyMd: asked.data.question,
       replyTo: task.trigger_message_id, links: { task_id: task.id, question: asked.data.question, options: asked.data.options ?? [], answer_message_id: null }, state: 'complete' });
     this.store.emit(task.project_id, 'message.created', this.messageEvent(message));
-    const outcome = (task.outcome && typeof task.outcome === 'object' ? task.outcome : {}) as Record<string, unknown>;
+    const outcome = taskOutcome(task);
     this.store.tasks.setState(task.id, task.state, { ...outcome, clarification_message_id: message.id });
   }
 
   private proposal(task: StudioTask, event: ArdentTaskEvent): void {
     const proposal = proposalSchema.safeParse(event.detail);
-    const conversationId = task.conversation_id ?? this.store.room.teamConversation(task.project_id)?.id;
+    const conversationId = this.conversationOf(task);
     if (!proposal.success || !conversationId) return;
     // Pinning stays with a person: this is only a proposal card.
     const message = this.store.room.addMessage({ conversationId, author: this.agentAuthor(task), kind: 'decision_proposal', bodyMd: proposal.data.statement,
@@ -761,7 +760,7 @@ export class Conductor {
     if (task.dispatch === 'mission' && result) {
       try { teamResult = teamResultSchema.safeParse(JSON.parse(result)).data; } catch { teamResult = undefined; }
     }
-    const outcome = (task.outcome && typeof task.outcome === 'object' ? task.outcome : {}) as Record<string, unknown>;
+    const outcome = taskOutcome(task);
     const asked = typeof outcome.clarification_message_id === 'string' || teamResult?.outcome === 'input_required';
     const ardentState = record.state;
     const state: TaskState = ardentState === 'missing' ? 'unknown'
@@ -780,7 +779,7 @@ export class Conductor {
       const current = this.store.tasks.get(taskId)!;
       if (FINISHED.includes(current.state) && !reopen(current.state)) return;
       if (options.recovery) this.settleRecovery(current, options.recovery);
-      const conversationId = task.conversation_id ?? this.store.room.teamConversation(task.project_id)?.id;
+      const conversationId = this.conversationOf(task);
       const existing = this.store.room.messageForArdentTask(task.ardent.task_id!);
       const failed = state === 'failed' || state === 'unknown' || state === 'cancelled';
       const body = reply || (state === 'cancelled' ? 'The task was cancelled.' : failed ? `The task ${state === 'failed' ? 'failed' : 'ended in an unknown state'}${error ? `: ${error}` : '.'}` : '');
@@ -939,7 +938,7 @@ export class Conductor {
     this.store.tx(() => {
       const current = this.store.tasks.get(task.id);
       if (!current || FINISHED.includes(current.state)) return;
-      const outcome = (current.outcome && typeof current.outcome === 'object' ? current.outcome : {}) as Record<string, unknown>;
+      const outcome = taskOutcome(current);
       this.recordRecovery(current, recovery, 'held');
       held = this.store.tasks.setState(task.id, 'unknown', { ...outcome, ardent_state: 'unknown', error });
       this.store.emit(task.project_id, 'task.updated', this.taskEvent(held));
@@ -974,7 +973,7 @@ export class Conductor {
       if (['completed', 'partial', 'failed', 'cancelled'].includes(current.state)) return;
       const previous = current.ardent.task_id;
       switched = this.store.tasks.switchArdent(task.id, continuation, recovery);
-      const { error: _error, ardent_state: _state, ...outcome } = (switched.outcome && typeof switched.outcome === 'object' ? switched.outcome : {}) as Record<string, unknown>;
+      const { error: _error, ardent_state: _state, ...outcome } = taskOutcome(switched);
       switched = this.store.tasks.setState(task.id, 'running', outcome);
       this.store.room.rekeyStreaming(previous, continuation);
       this.store.emit(task.project_id, 'task.recovery', { task_id: task.id, change: 'continued', recovery, ardent_task_id: continuation, previous_ardent_task_id: previous });
@@ -992,7 +991,7 @@ export class Conductor {
 
   /** A recovery that ended without a continuation (abandoned, or resolved elsewhere): the held task ends as unknown with its one message. */
   private resolveHeld(task: StudioTask, recovery: StudioRecovery): void {
-    const outcome = (task.outcome && typeof task.outcome === 'object' ? task.outcome : {}) as Record<string, unknown>;
+    const outcome = taskOutcome(task);
     const note = recovery.decided ? `Recovery ${recovery.decided.action === 'abandon' ? 'abandoned' : 'resolved'}${recovery.decided.note ? `: ${recovery.decided.note}` : ''}` : recovery.reason.message;
     this.complete(task.id, { id: task.ardent.task_id!, state: 'unknown', error: typeof outcome.error === 'string' ? `${outcome.error} (${note})` : note }, { recovery, held: true });
   }
@@ -1318,8 +1317,18 @@ export class Conductor {
     return task.binding_id ? { kind: 'agent', binding_id: task.binding_id, role_key: task.role_key } : { kind: 'system' };
   }
 
+  /** The team revision a task runs under: its assignment's, else the published one. */
+  private revisionOf(task: Pick<StudioTask, 'project_id' | 'assignment_revision'>): TeamRevision | undefined {
+    return task.assignment_revision ? this.store.team.revision(task.project_id, task.assignment_revision) : this.store.team.current(task.project_id);
+  }
+
+  /** The conversation a task speaks in: its own, else the project's team room. */
+  private conversationOf(task: Pick<StudioTask, 'project_id' | 'conversation_id'>): string | undefined {
+    return task.conversation_id ?? this.store.room.teamConversation(task.project_id)?.id;
+  }
+
   private roleName(task: Pick<StudioTask, 'project_id' | 'role_key' | 'assignment_revision'>): string {
-    const revision = task.assignment_revision ? this.store.team.revision(task.project_id, task.assignment_revision) : this.store.team.current(task.project_id);
+    const revision = this.revisionOf(task);
     return revision?.body.roles.find(role => role.key === task.role_key)?.name ?? task.role_key ?? 'An agent';
   }
 

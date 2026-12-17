@@ -73,6 +73,11 @@ interface TaskRow {
 
 const NO_PROGRESS: TaskProgress = { model_started: false, tool: null };
 
+/** A task's outcome fields, or none when it has no outcome object. */
+export function taskOutcome(task: Pick<StudioTask, 'outcome'>): Record<string, unknown> {
+  return (task.outcome && typeof task.outcome === 'object' ? task.outcome : {}) as Record<string, unknown>;
+}
+
 const toTask = (row: TaskRow): StudioTask => ({
   id: row.id, project_id: row.project_id, title: row.title, mode: row.mode, role_key: row.role_key, binding_id: row.binding_id,
   assignment_revision: row.assignment_revision, source: readJson(row.source_json, {}), mission: readJson<unknown>(row.mission_json, null),

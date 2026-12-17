@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { isId, newId, ulid } from '../src/ids.js';
 import { trimTrailingSlashes } from '../src/url.js';
 import { IDEMPOTENCY_RETENTION_MS, STALE_CLAIM_MS } from '../src/db/repos/idempotency.js';
+import { taskOutcome } from '../src/db/repos/tasks.js';
 import { createProject, createTestContext, ManualClock, type TestContext } from './helpers.js';
 
 let ctx: TestContext;
@@ -61,6 +62,8 @@ describe('room, task, review and agent repositories', () => {
     ctx.store.tasks.setState(task.id, 'completed', { summary: 'done' });
     expect(ctx.store.tasks.active(project.id)).toEqual([]);
     expect(ctx.store.tasks.get(task.id)!.outcome).toEqual({ summary: 'done' });
+    expect(taskOutcome(ctx.store.tasks.get(task.id)!)).toEqual({ summary: 'done' });
+    expect(taskOutcome({ outcome: null })).toEqual({});
   });
 
   it('keep deliverable revisions, comments, decisions and exports', async () => {
