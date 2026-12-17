@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { isId, newId, ulid } from '../src/ids.js';
+import { excerpt } from '../src/text.js';
 import { trimTrailingSlashes } from '../src/url.js';
 import { IDEMPOTENCY_RETENTION_MS, STALE_CLAIM_MS } from '../src/db/repos/idempotency.js';
 import { taskOutcome } from '../src/db/repos/tasks.js';
@@ -148,5 +149,14 @@ describe('base URLs', () => {
     expect(trimTrailingSlashes('https://magnus.example.com/api')).toBe('https://magnus.example.com/api');
     expect(trimTrailingSlashes('/'.repeat(100_000))).toBe('');
     expect(trimTrailingSlashes(`${'/'.repeat(100_000)}x`)).toBe(`${'/'.repeat(100_000)}x`);
+  });
+});
+
+describe('excerpts', () => {
+  it('put text on one line and cut it with an ellipsis', () => {
+    expect(excerpt('  Draft the\n\n  outline\tnow ')).toBe('Draft the outline now');
+    expect(excerpt('abcdef', 6)).toBe('abcdef');
+    expect(excerpt('abcdefg', 6)).toBe('abcde…');
+    expect(excerpt('x'.repeat(100))).toHaveLength(80);
   });
 });

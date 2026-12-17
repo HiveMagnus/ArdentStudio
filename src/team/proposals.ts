@@ -6,8 +6,7 @@
 import { z } from 'zod';
 import type { AgentDirectory } from '../agents/directory.js';
 import type { PersonToken } from '../auth/person-token.js';
-import type { ArdentContextItem } from '../clients/magnus.js';
-import { ARDENT_CONTEXT_ITEMS_MAX_BYTES } from '../clients/magnus.js';
+import { ARDENT_CONTEXT_ITEMS_MAX_BYTES, type ArdentContextItem, type ArdentTaskEvent } from '../clients/magnus.js';
 import type { Conductor, ModeRequest, TaskModeHandler } from '../conductor/conductor.js';
 import { PROMPT_LIMIT } from '../conductor/prompting.js';
 import type { AuditActor } from '../db/repos/audit.js';
@@ -15,8 +14,8 @@ import { hivememProjectId, type Project } from '../db/repos/projects.js';
 import { FINISHED_PROPOSAL_STATES, type TeamDraftBody, type TeamProposal, type TeamProposalRecord } from '../db/repos/proposals.js';
 import type { StudioTask, TaskState } from '../db/repos/tasks.js';
 import type { Store } from '../db/store.js';
-import type { ArdentTaskEvent } from '../clients/magnus.js';
 import { teamProposalSchema } from '../shared/browser.js';
+import { excerpt } from '../text.js';
 import { validateTeam } from './validation.js';
 
 /** One retry after an invalid reply. */
@@ -42,10 +41,6 @@ export interface ProposalRequest {
   agents: Array<{ agent_ref: string; display_name: string; backend: string | null; available: boolean; roles: string[] }>;
 }
 
-const line = (text: string, max: number) => {
-  const flat = text.replace(/\s+/g, ' ').trim();
-  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
-};
 const clip = (text: string, max: number) => text.length <= max ? text : `${text.slice(0, Math.max(0, max - 15)).trimEnd()}\n[…shortened]`;
 const bytes = (text: string) => Buffer.byteLength(text, 'utf8');
 
@@ -83,13 +78,13 @@ export function agentsText(request: ProposalRequest): string {
 
 export function teamTemplatesText(request: ProposalRequest): string {
   if (!request.team_templates.length) return 'No team templates.';
-  return request.team_templates.map(item => `- ${item.name} (template_id ${item.template_id}, version ${item.version}, ${item.category}): ${line(item.purpose, 200)} `
+  return request.team_templates.map(item => `- ${item.name} (template_id ${item.template_id}, version ${item.version}, ${item.category}): ${excerpt(item.purpose, 200)} `
     + `Roles: ${item.roles.map(role => `${role.name} "${role.key}"${role.coordinator ? ' (coordinator)' : ''}`).join(', ')}.`).join('\n');
 }
 
 export function agentTemplatesText(request: ProposalRequest): string {
   if (!request.agent_templates.length) return 'No agent templates.';
-  return request.agent_templates.map(item => `- ${item.name} (template_id ${item.template_id}, version ${item.version}, ${item.category}): ${line(item.purpose, 160)}`).join('\n');
+  return request.agent_templates.map(item => `- ${item.name} (template_id ${item.template_id}, version ${item.version}, ${item.category}): ${excerpt(item.purpose, 160)}`).join('\n');
 }
 
 function retrySection(previousError: string | undefined): string {
@@ -144,7 +139,7 @@ export function composeProposal(input: { taskId: string; request: ProposalReques
       id: input.taskId,
       revision: 1,
       parent_task: null,
-      constraints: [line(`Project: ${request.project.name}`, 900), 'Answer with one TeamProposal JSON object; do not create files'],
+      constraints: [excerpt(`Project: ${request.project.name}`, 900), 'Answer with one TeamProposal JSON object; do not create files'],
       allowed_actions: ['observe', 'analyze'],
       resources: [`project:${input.hivememProjectId}`],
       deadline: Math.floor(input.now.getTime() / 1000) + PROPOSAL_HOURS * 3600,

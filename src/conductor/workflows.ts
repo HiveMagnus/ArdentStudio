@@ -15,7 +15,7 @@ import { ACTIVE_RUN_STATES, type WorkflowNode, type WorkflowNodeState, type Work
 import type { Store } from '../db/store.js';
 import type { Logger } from '../logger.js';
 import type { WorkflowAction, workflowRunSchema } from '../shared/browser.js';
-import { excerpt } from './activity.js';
+import { excerpt } from '../text.js';
 import type { Conductor } from './conductor.js';
 import { studioRef } from './execution.js';
 

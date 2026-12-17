@@ -7,6 +7,7 @@ import type { DeliverableRevision } from '../db/repos/review.js';
 import type { Message } from '../db/repos/room.js';
 import { taskOutcome, TERMINAL_TASK_STATES, type StudioTask } from '../db/repos/tasks.js';
 import type { activityStateSchema } from '../shared/browser.js';
+import { excerpt } from '../text.js';
 
 export type ActivityState = z.infer<typeof activityStateSchema>;
 
@@ -35,8 +36,6 @@ export interface ActivityInput {
   now: Date;
   deliveringMs: number;
 }
-
-export const excerpt = (text: string, max = 80) => { const line = text.replace(/\s+/g, ' ').trim(); return line.length > max ? `${line.slice(0, max - 1)}…` : line; };
 
 /** The clarification a task posted that nobody has answered yet. */
 function openQuestion(task: StudioTask, input: ActivityInput): string | undefined {
