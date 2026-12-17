@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-17
+
+### Changed
+
+- Faster storage reads: Studio reuses prepared SQL statements on each connection, and agent
+  activity, message attachment checks, project summaries and snapshots read only the records they
+  need (agent activity is about five times faster on a project with 2,000 tasks).
+- The SQLite storage layer and its SQLite version check come from the shared HiveCommon kit
+  (`@hivemagnus/hive-common` 0.14.0). Same driver, minimum SQLite version, error codes and data
+  files; no migration.
+
 ### Fixed
 
 - ChatterMost announcements are sent. `ARDENT_STUDIO_CHATTERMOST_WEBHOOK_URL` was read but nothing
