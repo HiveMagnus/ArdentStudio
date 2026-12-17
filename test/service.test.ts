@@ -154,7 +154,7 @@ describe('service wiring', () => {
       expect(running.chattermost).toBeUndefined();
       expect((await decide(running)).status).toBe(201);
       await new Promise(resolve => setTimeout(resolve, 60));
-      expect(requests.filter(request => request.url.startsWith('https://chat.example.com'))).toEqual([]);
+      expect(requests.filter(request => new URL(request.url).hostname === 'chat.example.com')).toEqual([]);
     });
 
     it('answers the action at once while the webhook fails or hangs', async () => {
