@@ -375,10 +375,7 @@ export class MagnusClient {
   /** Read an allow-listed Ardent management resource through Magnus. */
   async resource(ref: string, resource: ArdentResource, context: CallContext & { query?: { after?: number | string; limit?: number; kind?: string; context?: ArdentSessionContext } } = {}): Promise<unknown> {
     const { nodeId, profile } = parseAgentRef(ref);
-    const query = new URLSearchParams();
-    for (const [key, value] of Object.entries(context.query ?? {})) if (value !== undefined) query.set(key, String(value));
-    const suffix = query.size ? `?${query}` : '';
-    return this.json('GET', `${installationPath(nodeId, profile)}/${resource}${suffix}`, context);
+    return this.json('GET', `${installationPath(nodeId, profile)}/${resource}${querySuffix(context.query)}`, context);
   }
 
   /** A Lucent operator read (studio >= 7). Lucent answers it with its own JSON, which the caller validates. */
@@ -386,10 +383,7 @@ export class MagnusClient {
     const resource = `plugins/lucent/${path}`;
     if (!LUCENT_READ_PATTERN.test(resource)) throw new MagnusError('Invalid Lucent read', 400, 'VALIDATION_ERROR');
     const { nodeId, profile } = parseAgentRef(ref);
-    const query = new URLSearchParams();
-    for (const [key, value] of Object.entries(context.query ?? {})) if (value !== undefined) query.set(key, String(value));
-    const suffix = query.size ? `?${query}` : '';
-    return this.json('GET', `${installationPath(nodeId, profile)}/${resource}${suffix}`, context);
+    return this.json('GET', `${installationPath(nodeId, profile)}/${resource}${querySuffix(context.query)}`, context);
   }
 
   /** A Lucent operator action (studio >= 7), checked against the body Magnus accepts. */
@@ -431,8 +425,7 @@ export class MagnusClient {
   /** Artifact bytes as Magnus streams them, never buffered here. The caller verifies the digest. */
   async artifactStream(ref: string, sha256: string, context: CallContext = {}): Promise<{ body: ReadableStream<Uint8Array>; size: number | undefined }> {
     const { nodeId, profile } = parseAgentRef(ref);
-    if (!/^[a-f0-9]{64}$/.test(sha256)) throw new MagnusError('Invalid artifact ID', 400, 'VALIDATION_ERROR');
-    const response = await this.send('GET', `${installationPath(nodeId, profile)}/artifacts/${sha256}`, context,
+    const response = await this.send('GET', `${installationPath(nodeId, profile)}/artifacts/${sha(sha256)}`, context,
       undefined, { accept: 'application/octet-stream' }, 0);
     if (!response.ok || !response.body) await this.fail(response);
     const length = Number(response.headers.get('content-length') ?? '');
@@ -612,8 +605,7 @@ export class MagnusClient {
 
   /** One artifact manifest. studio >= 2. */
   async artifactManifest(ref: string, sha256: string, context: CallContext = {}) {
-    if (!/^[a-f0-9]{64}$/.test(sha256)) throw new MagnusError('Invalid artifact ID', 400, 'VALIDATION_ERROR');
-    return ardentArtifactRecordSchema.parse(await this.resource(ref, `artifacts/${sha256}/manifest`, context));
+    return ardentArtifactRecordSchema.parse(await this.resource(ref, `artifacts/${sha(sha256)}/manifest`, context));
   }
 
   /** Portable development records, cursor-paginated. studio >= 2. */
@@ -767,6 +759,13 @@ function validated<T>(schema: z.ZodType<T>, value: unknown, action: string): T {
   const parsed = schema.safeParse(value);
   if (!parsed.success) throw new MagnusError(`The ${action} request is invalid: ${parsed.error.issues[0]?.message ?? 'invalid'}`, 400, 'VALIDATION_ERROR');
   return parsed.data;
+}
+
+/** `?key=value…` for the query fields that are set, or nothing. */
+function querySuffix(fields: Record<string, string | number | undefined> = {}): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(fields)) if (value !== undefined) query.set(key, String(value));
+  return query.size ? `?${query}` : '';
 }
 
 function operationIdOf(value: string): string {
