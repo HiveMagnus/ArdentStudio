@@ -8401,7 +8401,7 @@
         ],
         "x-idempotent": false,
         "x-project-role": "viewer",
-        "description": "Answers 501 DOCX_CONVERTER_UNAVAILABLE until the canvas Word codec package is installed.",
+        "description": "Final body text and table cells with stable paragraph IDs. 422 DOCX_UNREADABLE for unsupported documents, 503 DOCX_BUSY when both workers are occupied.",
         "security": [
           {
             "oathweave": []
@@ -8454,7 +8454,7 @@
         ],
         "x-idempotent": false,
         "x-project-role": "viewer",
-        "description": "Answers 501 DOCX_CONVERTER_UNAVAILABLE until the canvas Word codec package is installed.",
+        "description": "Final body text and table cells with stable paragraph IDs. 422 DOCX_UNREADABLE for unsupported documents, 503 DOCX_BUSY when both workers are occupied.",
         "security": [
           {
             "oathweave": []

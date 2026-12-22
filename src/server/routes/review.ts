@@ -2,9 +2,11 @@
 // final revisions, revision requests to the producer role, and export packages.
 import type { z } from 'zod';
 import { publicTask } from '../../conductor/conductor.js';
+import type { Principal } from '../../auth/authenticator.js';
 import type { Deliverable, DeliverableRevision } from '../../db/repos/review.js';
 import type { Store } from '../../db/store.js';
 import { AnchorError, checkAnchor } from '../../review/anchors.js';
+import { DocxBusyError, DocxConversionError } from '../../review/docx-converter.js';
 import { DOCX_MIME, docxDocument, DocxSourceGoneError, DocxUnavailableError } from '../../review/docx.js';
 import { buildExport, ExportError } from '../../review/export.js';
 import { toPublicImport } from '../../review/importer.js';
@@ -12,7 +14,7 @@ import {
   commentIdSchema, deliverableIdSchema, fileIdSchema, revisionIdSchema,
   type createCommentRequestSchema, type createExportRequestSchema, type createReviewDecisionRequestSchema, type revisionRequestSchema, type setFinalRequestSchema,
 } from '../../shared/browser.js';
-import { actorOf, requireActive, requireProject, type AppDeps } from '../deps.js';
+import { actorOf, requireActive, requireProject, requireProjectRole, type RouteDeps } from '../deps.js';
 import { ApiError, notFound } from '../errors.js';
 import type { createRouter } from '../routing.js';
 import { requireTeam } from './room.js';
@@ -31,7 +33,7 @@ function requireRevision(store: Store, id: string | undefined): { revision: Deli
   return { revision, deliverable: store.review.deliverable(revision.deliverable_id)! };
 }
 
-export function reviewRoutes(register: ReturnType<typeof createRouter>, deps: AppDeps): void {
+export function reviewRoutes(register: ReturnType<typeof createRouter>, deps: RouteDeps): void {
   const { store, blobs, conductor } = deps;
 
   const deliverableView = (deliverable: Deliverable) => {
@@ -179,28 +181,32 @@ export function reviewRoutes(register: ReturnType<typeof createRouter>, deps: Ap
     }
   });
 
-  const docx = async (kind: 'file' | 'revision', id: string, sha256: string, mime: string) => {
+  const docx = async (principal: Principal | undefined, projectId: string, kind: 'file' | 'revision', id: string, sha256: string, mime: string) => {
     if (mime !== DOCX_MIME) throw new ApiError(409, 'NOT_DOCX', 'This file is not a DOCX');
     try {
       const { record, document } = await docxDocument(store, blobs, deps.docx, { kind, id, sha256 });
+      // A worker can outlive the caller's project membership.
+      requireProjectRole(deps.access, principal, projectId, 'viewer', kind === 'file' ? 'File' : 'Revision');
       return { body: { source: { kind, id }, blob_sha256: record.blob_sha256, codec: record.codec, codec_version: record.codec_version,
         document_sha256: record.document_sha256, paragraphs: record.paragraphs, document } };
     } catch (error) {
+      if (error instanceof DocxBusyError) throw new ApiError(503, 'DOCX_BUSY', error.message);
+      if (error instanceof DocxConversionError) throw new ApiError(422, 'DOCX_UNREADABLE', error.message);
       if (error instanceof DocxUnavailableError) throw new ApiError(501, 'DOCX_CONVERTER_UNAVAILABLE', error.message);
-      if (error instanceof DocxSourceGoneError) throw notFound('File');
+      if (error instanceof DocxSourceGoneError) throw notFound(kind === 'file' ? 'File' : 'Revision');
       throw error;
     }
   };
 
-  register('GET', '/files/{fileId}/docx', (_c, { params }) => {
+  register('GET', '/files/{fileId}/docx', (_c, { params, principal }) => {
     const parsed = fileIdSchema.safeParse(params.fileId);
     const file = parsed.success ? store.files.get(parsed.data) : undefined;
     if (!file) throw notFound('File');
-    return docx('file', file.id, file.sha256, file.mime);
+    return docx(principal, file.project_id, 'file', file.id, file.sha256, file.mime);
   });
 
-  register('GET', '/revisions/{revisionId}/docx', (_c, { params }) => {
-    const { revision } = requireRevision(store, params.revisionId);
-    return docx('revision', revision.id, revision.blob_sha256, revision.mime);
+  register('GET', '/revisions/{revisionId}/docx', (_c, { params, principal }) => {
+    const { revision, deliverable } = requireRevision(store, params.revisionId);
+    return docx(principal, deliverable.project_id, 'revision', revision.id, revision.blob_sha256, revision.mime);
   });
 }

@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- Preview Word documents with headings, table cells and stable paragraph anchors. Reference
+  indexing uses the same final body text. Unsupported files remain downloadable.
+
 ## [0.16.0] - 2026-12-17
 
 ### Changed

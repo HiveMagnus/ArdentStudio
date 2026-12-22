@@ -13,7 +13,9 @@ import type { KnowledgeRetirement } from '../db/repos/retirements.js';
 import { linkKnowledgeText, linkRevision, linkSourceId, type ReferenceLink } from '../db/repos/links.js';
 import { hivememProjectId, type Project } from '../db/repos/projects.js';
 import type { Logger } from '../logger.js';
-import { chunkText, extractText, KnowledgeTooLargeError } from './extract.js';
+import { DOCX_MIME, docxDocument } from '../review/docx.js';
+import { wordConverter } from '../review/docx-converter.js';
+import { chunkText, docxText, extractText, KnowledgeTooLargeError } from './extract.js';
 
 export interface KnowledgeSyncOptions {
   intervalMs?: number;
@@ -158,7 +160,9 @@ export class KnowledgeSync {
     const deletedMeanwhile = () => this.store.files.stored(file.id)?.deleted_at
       ? this.update(file, { state: 'pending', error: null, attempts: 0, nextAttemptAt: this.store.clock.now() }) : undefined;
     try {
-      const extraction = await extractText(file.mime, await this.blobs.readBytes(file.sha256));
+      const extraction = file.mime === DOCX_MIME
+        ? await docxText(async () => (await docxDocument(this.store, this.blobs, wordConverter, { kind: 'file', id: file.id, sha256: file.sha256 })).record.paragraphs)
+        : await extractText(file.mime, await this.blobs.readBytes(file.sha256));
       if (extraction.kind === 'unsupported') return deletedMeanwhile() ?? this.update(file, { state: 'unsupported', error: extraction.reason, chunks: null, nextAttemptAt: null });
       const chunks = chunkText(extraction.text);
       if (project.hivemem.state !== 'ready' && !await this.ensureWorkspace(project)) throw new Error('HiveMem workspace is unavailable');

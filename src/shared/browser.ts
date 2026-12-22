@@ -1404,6 +1404,16 @@ export const exportRecordSchema = z.object({
 export const createExportRequestSchema = z.object({ deliverable_ids: z.array(deliverableIdSchema).min(1).max(200).optional() }).strict();
 export const listExportsResponseSchema = z.object({ exports: z.array(exportRecordSchema) });
 export const exportResponseSchema = exportRecordSchema;
+/** A final-text review projection. The stored paragraph index owns text and offsets. */
+export const docxPreviewSchema = z.object({
+  format: z.literal('studio-docx-v1'),
+  losses: z.array(z.object({ code: z.string(), count: z.number().int().nonnegative() })),
+  blocks: z.array(z.discriminatedUnion('type', [
+    z.object({ type: z.literal('paragraph'), id: z.string(), heading: z.number().int().optional() }),
+    z.object({ type: z.literal('table'), rows: z.array(z.array(z.array(z.string()))) }),
+  ])),
+});
+
 /** A DOCX converted by the canvas Word codec, stored once per file or revision so paragraph ids stay stable. */
 export const docxDocumentResponseSchema = z.object({
   source: z.object({ kind: z.enum(['file', 'revision']), id: z.string() }),
@@ -1412,7 +1422,7 @@ export const docxDocumentResponseSchema = z.object({
   codec_version: z.string(),
   document_sha256: sha256Schema,
   paragraphs: z.array(z.object({ id: z.string(), text: z.string() })),
-  /** The exchange document and canvas-editor value. */
+  /** The studio-docx-v1 projection (docxPreviewSchema), or a prior conversion format. */
   document: z.unknown(),
 });
 
@@ -2240,8 +2250,8 @@ export const ardentStudioBrowserRoutes: readonly ArdentStudioBrowserRoute[] = [
   { method: 'POST', path: '/projects/{projectId}/revision-requests', requestBody: 'json', request: revisionRequestSchema, response: revisionRequestResponseSchema, permissions: ['ardentstudio:review:write', 'ardentstudio:projects:write'], idempotent: true, successStatus: 201, note: 'Starts a revision task for the producer role with the anchored comments as context, and links the comments to it. The revised file comes back as the next revision, superseding this one.' },
   { method: 'GET', path: '/projects/{projectId}/exports', response: listExportsResponseSchema, permissions: READ, idempotent: false },
   { method: 'POST', path: '/projects/{projectId}/exports', requestBody: 'json', request: createExportRequestSchema, response: exportResponseSchema, permissions: REVIEW, idempotent: true, successStatus: 201, note: 'A zip of the final revisions with manifest.json (Ardent manifest fields, review status and decisions). Deliverables without a final revision are listed as excluded; none at all answers 409 NOTHING_FINAL.' },
-  { method: 'GET', path: '/files/{fileId}/docx', response: docxDocumentResponseSchema, permissions: READ, idempotent: false, note: 'Answers 501 DOCX_CONVERTER_UNAVAILABLE until the canvas Word codec package is installed.' },
-  { method: 'GET', path: '/revisions/{revisionId}/docx', response: docxDocumentResponseSchema, permissions: READ, idempotent: false, note: 'Answers 501 DOCX_CONVERTER_UNAVAILABLE until the canvas Word codec package is installed.' },
+  { method: 'GET', path: '/files/{fileId}/docx', response: docxDocumentResponseSchema, permissions: READ, idempotent: false, note: 'Final body text and table cells with stable paragraph IDs. 422 DOCX_UNREADABLE for unsupported documents, 503 DOCX_BUSY when both workers are occupied.' },
+  { method: 'GET', path: '/revisions/{revisionId}/docx', response: docxDocumentResponseSchema, permissions: READ, idempotent: false, note: 'Final body text and table cells with stable paragraph IDs. 422 DOCX_UNREADABLE for unsupported documents, 503 DOCX_BUSY when both workers are occupied.' },
 
   // Audit
   { method: 'GET', path: '/audit/export', query: auditExportQuerySchema, response: auditExportResponseSchema, permissions: AUDIT_READ, orPermission: 'ardentstudio:agents:admin', accept: 'any', idempotent: false,
