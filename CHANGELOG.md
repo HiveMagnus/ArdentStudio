@@ -6,8 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-22
+
+### Added
+
 - Preview Word documents with headings, table cells and stable paragraph anchors. Reference
   indexing uses the same final body text. Unsupported files remain downloadable.
+
+### Changed
+
+- Use the patched Hive Node.js runtime image. Update the HiveMem SDK and Magnus
+  contracts while retaining compatibility with older agents.
 
 ## [0.16.0] - 2026-12-17
 

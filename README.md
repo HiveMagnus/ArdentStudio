@@ -3,7 +3,7 @@
 Ardent Project Studio lets teams assign work to Ardent agents and review their deliverables.
 
 ```console
-$ docker run --rm ghcr.io/hivemagnus/ardent-studio:0.16.0 env
+$ docker run --rm ghcr.io/hivemagnus/ardent-studio:0.17.0 env
 ARDENT_STUDIO_DATA  required  Data directory holding studio.sqlite and blobs/. The container uses /data.
 ```
 
