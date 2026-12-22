@@ -69,6 +69,7 @@
     "check:installed": "node scripts/check-installed.mjs"
   },
   "dependencies": {
+    "@hivemagnus/canvas-word-codec": "1.3.0",
     "@hivemagnus/hive-common": "^0.14.0",
     "@hivemagnus/hivemem-sdk": "1.8.0",
     "@hivemagnus/magnus-contracts": "4.7.3",

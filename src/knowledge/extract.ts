@@ -1,9 +1,11 @@
 // Text for project knowledge. Markdown, text, CSV, JSON and SVG are read as UTF-8; PDF text
-// comes from pdf.js (legacy build, no font loading) in a worker thread. DOCX waits for the canvas codec package.
+// comes from pdf.js (legacy build, no font loading) in a worker thread. DOCX shares its final paragraph projection with review.
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { chunkHash, HIVEMEM_MAX_CHUNK_BYTES, HIVEMEM_MAX_CHUNKS, HIVEMEM_MAX_SYNC_BYTES, type KnowledgeChunk } from '../clients/hivemem.js';
+import { DOCX_MIME } from '../review/docx.js';
+import { convertDocx, DocxConversionError } from '../review/docx-converter.js';
 import type { PdfWorkerReply } from './pdf-worker.js';
 
 export type Extraction = { kind: 'text'; text: string } | { kind: 'unsupported'; reason: string };
@@ -31,10 +33,18 @@ export async function extractText(mime: string, bytes: Uint8Array, limits: PdfLi
     }
   }
   if (mime === 'application/pdf') return pdfText(bytes, limits);
-  if (mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
-    return { kind: 'unsupported', reason: 'DOCX text extraction is not available yet; the file is stored and can be downloaded' };
-  }
+  if (mime === DOCX_MIME) return docxText(async () => (await convertDocx(bytes)).paragraphs);
   return { kind: 'unsupported', reason: 'This file type is stored but has no text to index' };
+}
+
+export async function docxText(read: () => Promise<Array<{ text: string }>>): Promise<Extraction> {
+  try {
+    const text = (await read()).map(paragraph => paragraph.text).join('\n\n');
+    return text.trim() ? { kind: 'text', text } : { kind: 'unsupported', reason: 'The DOCX contains no visible body text.' };
+  } catch (error) {
+    if (error instanceof DocxConversionError) return { kind: 'unsupported', reason: error.message };
+    throw error;
+  }
 }
 
 /**

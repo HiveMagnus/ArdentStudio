@@ -22,6 +22,7 @@ import { KnowledgeSync } from './knowledge/sync.js';
 import { createLogger, type Logger } from './logger.js';
 import { Conductor } from './conductor/conductor.js';
 import { LiveText } from './conductor/live.js';
+import { wordConverter } from './review/docx-converter.js';
 import { attachReview } from './review/index.js';
 import type { ArtifactImporter } from './review/importer.js';
 import { createApp } from './server/app.js';
@@ -91,7 +92,7 @@ export function createService(config: Config, options: { logger?: Logger; clock?
   const operations = new OperationRelay(store, magnus, logger, { onFinished: () => agents.invalidate() });
   const proposer = new TeamProposer(store, agents, conductor);
   const closing = new AbortController();
-  const app = createApp({ store, blobs, bus, authenticate, agents, hivemem, knowledge, conductor, live, magnus, operations, proposer, logger, closing: closing.signal,
+  const app = createApp({ docx: wordConverter, store, blobs, bus, authenticate, agents, hivemem, knowledge, conductor, live, magnus, operations, proposer, logger, closing: closing.signal,
     ...(hivemem instanceof LinkedHiveMem ? { linkedHiveMem: hivemem } : {}),
     people: config.oathweave.identities });
 

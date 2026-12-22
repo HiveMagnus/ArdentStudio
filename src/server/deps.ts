@@ -38,7 +38,7 @@ export interface AppDeps {
   proposer: Pick<TeamProposer, 'propose'>;
   /** Relays Magnus New Agent operations to the project stream. */
   operations: OperationRelay;
-  /** The canvas Word codec, once its package is installed. Without it DOCX conversion answers 501. */
+  /** Production uses the bounded DOCX worker. Test hosts may omit conversion. */
   docx?: DocxConverter | undefined;
   logger: Logger;
   /** SSE heartbeat interval. Default 15 s. */

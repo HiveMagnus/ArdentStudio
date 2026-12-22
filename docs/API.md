@@ -234,7 +234,9 @@ the current or draft team names the file. Message attachments that named it stay
 `purpose=reference` files are synced into the project's HiveMem workspace as one knowledge source
 per file (`source_id` `ardentstudio:file:<file id>`, revision = the file's SHA-256), preview first,
 then apply. `knowledge.state` is `pending`, `indexing`, `indexed`, `failed` (retried with backoff,
-or `POST /files/:id/reindex`) or `unsupported` (images, and DOCX, whose text extraction is not available yet). PDF text is read in a worker
+or `POST /files/:id/reindex`) or `unsupported` (images and files without convertible text). DOCX
+references use the same stored final body text as Review, including table cells. Reindex a
+previously unsupported file to include it. PDF text is read in a worker
 thread with its own memory limit (512 MiB), a deadline (120 seconds) and a page limit (5,000 pages); a PDF
 beyond one of them is `unsupported` with the reason and stays downloadable.
 Attachments and avatars are `not_indexed`.
@@ -638,11 +640,14 @@ receives as data):
   `acceptance_status` (`approved`, `partial`, `rejected`, `unreviewed`) and the review record, plus
   the excluded deliverables and the project's current decisions. The zip is stored and listed, and
   downloads through `GET /blobs/:sha256`.
-- **DOCX.** `GET /files/:id/docx` and `GET /revisions/:id/docx` return the neutral Word exchange
-  document and paragraph index from the canvas Word codec. The codec assigns new paragraph ids on
-  every conversion, so each file or revision is converted once and stored; anchors use those ids.
-  Until the codec package is published these routes answer `501 DOCX_CONVERTER_UNAVAILABLE`, and
-  DOCX revisions take whole-file comments.
+- **DOCX.** `GET /files/:id/docx` and `GET /revisions/:id/docx` return a final-text preview
+  (`document.format` is `studio-docx-v1`) with headings, table cells, conversion losses and
+  stable paragraph IDs. Imported comments, deleted runs, original layout and embedded assets
+  stay in the download. Anchors use offsets into each stored paragraph. A new revision has
+  its own IDs. The canvas Word codec runs in a worker with a 256 MiB old-generation heap and
+  a 30 second deadline. Up to two conversions can run at once (`503 DOCX_BUSY`). DOCX input
+  over 32 MiB, previews over 8 MiB, unreadable files, hidden text and move revisions produce
+  `422 DOCX_UNREADABLE`. Download and whole-file comments remain available.
 
 ## Stream
 

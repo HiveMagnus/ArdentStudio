@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { unzipSync } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
+import { wordConverter } from '../src/review/docx-converter.js';
+import { wordFixture } from './word-fixture.js';
 import type { DocxConverter } from '../src/review/docx.js';
 import { createProject, createTestContext, json, publishTeam, teamRole, waitFor, type TestContext } from './helpers.js';
 
@@ -224,6 +226,30 @@ describe('review', () => {
     const rejected = ctx.store.review.revisions(deliverables.find(item => item.name === 'notes.md')!.id)[0]!;
     await ctx.call('POST', `/revisions/${rejected.id}/decisions`, { body: { decision: 'rejected', note_md: 'Off topic' } });
     expect((await ctx.call('POST', `/deliverables/${rejected.deliverable_id}/final`, { body: { revision_id: rejected.id } })).status).toBe(409);
+  });
+
+  it('anchors final Word text to one revision through a real conversion and a successor', async () => {
+    let conversions = 0;
+    const { project, ardentTaskId } = await setup({ docx: { ...wordConverter, convert: bytes => {
+      conversions++;
+      return wordConverter.convert(bytes);
+    } } });
+    const first = register(ardentTaskId, 'notes.docx', DOCX, await wordFixture());
+    const deliverable = await waitFor(() => ctx.store.review.deliverables(project.id)[0]);
+    const revision = ctx.store.review.revisions(deliverable.id)[0]!;
+    const open = async (id: string) => json(await ctx.call('GET', `/revisions/${id}/docx`));
+    const [one, two] = await Promise.all([open(revision.id), open(revision.id)]);
+    expect(one).toEqual(two);
+    expect(conversions).toBe(1);
+    const paragraph = one.paragraphs[1];
+    const body = { anchor: { kind: 'docx', paragraph_id: paragraph.id, start: 0, end: 5, quote: 'North' }, body_md: 'Check the direction.' };
+    expect((await ctx.call('POST', `/revisions/${revision.id}/comments`, { body })).status).toBe(201);
+    register(ardentTaskId, 'notes.docx', DOCX, await wordFixture('Valley'), first.digest);
+    const successor = await waitFor(() => ctx.store.review.revisions(deliverable.id)[1]);
+    expect((await open(successor.id)).paragraphs[1].id).not.toEqual(paragraph.id);
+    expect((await ctx.call('POST', `/revisions/${successor.id}/comments`, { body })).status).toBe(422);
+    expect((await open(revision.id)).paragraphs[1]).toEqual(paragraph);
+    expect(conversions).toBe(2);
   });
 
   it('answers 501 for DOCX conversion without the codec, and stores one conversion per revision with it', async () => {
