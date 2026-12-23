@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-23
+
+### Changed
+
+- Validate Studio requests and responses with the Magnus 5.2.0 contracts.
+- Require Hono 4.13.28 or later in the 4.x line and refresh the production lockfile.
+
 ## [0.17.0] - 2026-12-22
 
 ### Added
